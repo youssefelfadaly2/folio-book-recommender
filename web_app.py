@@ -257,6 +257,15 @@ async def api_search_books(request: Request):
     return JSONResponse({"books": books, "total": len(books)})
 
 
+async def api_book_detail(request: Request):
+    db, engine = get_engine()
+    book_id = int(request.path_params["book_id"])
+    book = db.get_book_by_id(book_id)
+    if not book:
+        return JSONResponse({"error": "Book not found in catalog."}, status_code=404)
+    return JSONResponse({"book": _clean_record(book)})
+
+
 async def api_similar_books(request: Request):
     _, engine = get_engine()
     book_id = int(request.path_params["book_id"])
@@ -300,36 +309,51 @@ async def api_evaluation(request: Request):
     stats = _read_json(REPORTS_DIR / "dataset_stats.json")
     eval_res = _read_json(REPORTS_DIR / "evaluation_results.json")
     research_bench = _read_json(REPORTS_DIR / "research_benchmarks.json")
+
+    n_cf = int(stats.get("cf_ratings_count", 0))
+    n_test = int(stats.get("test_ratings_count", 0))
+    n_base = int(stats.get("catalog_books_count", 1400))
+    n_total = int(stats.get("enriched_catalog_books_count", n_base))
+    models = eval_res.get("models", {})
+    hyb = models.get("Hybrid AI System", {})
+    cb = models.get("Content-Based (TF-IDF)", {})
+    pop = models.get("Popularity Baseline", {})
+    hist = eval_res.get("tf_training_history", {})
+    val_rmses = hist.get("val_rmse", [])
+    best_val_rmse = min(val_rmses) if val_rmses else 0.0
+    best_ep = (val_rmses.index(best_val_rmse) + 1) if val_rmses else 0
+    rmse_drop = ((pop.get("rmse", 1.0) - hyb.get("rmse", 1.0)) / max(1e-6, pop.get("rmse", 1.0))) * 100.0
+
     figures = [
         {
             "file": "01_eda_ratings_and_genres.png",
             "url": "/figures/01_eda_ratings_and_genres.png",
             "title": "Dataset overview: rating distribution and primary genres",
-            "caption": "Distribution of 926,737 active-user ratings (1 to 5 stars) alongside the 12 most frequent literary genres across the 10,000-book catalog.",
+            "caption": f"Distribution of {n_cf:,} active-user ratings (1 to 5 stars) alongside the 12 most frequent genres across the {n_base:,} Goodbooks-10k base books (enriched to {n_total:,} titles with modern bestsellers).",
         },
         {
             "file": "02_tf_training_curve.png",
             "url": "/figures/02_tf_training_curve.png",
             "title": "TensorFlow Neural Collaborative Filtering learning curve",
-            "caption": "Validation RMSE reached its optimum of 0.8411 at Epoch 3; EarlyStopping automatically halted training and restored the optimal weights before overfitting.",
+            "caption": f"Validation RMSE reached its optimum of {best_val_rmse:.4f} at Epoch {best_ep}; EarlyStopping halted training and restored the optimal weights before overfitting.",
         },
         {
             "file": "03_accuracy_comparison.png",
             "url": "/figures/03_accuracy_comparison.png",
             "title": "Rating prediction error: RMSE and MAE across five models",
-            "caption": "Evaluated on 185,401 held-out test ratings. The Hybrid AI System achieves the lowest RMSE (0.8129) and MAE (0.6316), cutting RMSE by 15.9% over the popularity baseline.",
+            "caption": f"Evaluated on {n_test:,} held-out test ratings. The Hybrid AI System achieves the lowest RMSE ({hyb.get('rmse', 0):.4f}) and MAE ({hyb.get('mae', 0):.4f}), reducing RMSE by {rmse_drop:.1f}% over the popularity baseline.",
         },
         {
             "file": "04_ranking_metrics_comparison.png",
             "url": "/figures/04_ranking_metrics_comparison.png",
             "title": "Top-10 ranking quality: Precision@10, Recall@10, and NDCG@10",
-            "caption": "Evaluated across 400 sampled test readers (relevant threshold 4+ stars). Hybrid achieves the highest Recall@10 (0.310) and NDCG@10 (0.680).",
+            "caption": f"Evaluated across 400 sampled test readers (relevant threshold 4+ stars). Hybrid achieves Recall@10 of {hyb.get('recall_at_10', 0):.3f} and NDCG@10 of {hyb.get('ndcg_at_10', 0):.3f}.",
         },
         {
             "file": "05_coverage_and_diversity.png",
             "url": "/figures/05_coverage_and_diversity.png",
             "title": "Beyond accuracy: catalog coverage and genre diversity",
-            "caption": "Pure Content-Based filtering narrows lists to 3.08 genres per Top-10 (filter bubble). Blending TensorFlow NCF and SVD widens Hybrid lists to 3.74 genres while keeping top ranking precision.",
+            "caption": f"Pure Content-Based filtering narrows lists to {cb.get('avg_unique_genres_top10', 0):.2f} genres per Top-10. Blending TensorFlow NCF and SVD expands Hybrid lists to {hyb.get('avg_unique_genres_top10', 0):.2f} genres while maintaining top ranking quality.",
         },
         {
             "file": "06_topk_sensitivity.png",
@@ -344,7 +368,13 @@ async def api_evaluation(request: Request):
             "caption": "Mean and 95th-percentile latency measured over 25 warm HTTP requests per endpoint across Cold-Start, Hybrid AI, TensorFlow NCF, Search, Similar Books, and New Genres.",
         },
     ]
-    available_figures = [f for f in figures if (FIGURES_DIR / f["file"]).exists()]
+    available_figures = []
+    for f in figures:
+        fpath = FIGURES_DIR / f["file"]
+        if fpath.exists():
+            f_copy = dict(f)
+            f_copy["url"] = f"{f['url']}?v={int(fpath.stat().st_mtime)}"
+            available_figures.append(f_copy)
     return JSONResponse({
         "dataset_stats": stats,
         "evaluation": eval_res,
@@ -365,6 +395,7 @@ routes = [
     Route("/api/user/{user_id:int}/reading-list/{book_id:int}", api_toggle_reading_list, methods=["POST"]),
     Route("/api/recommendations", api_recommendations),
     Route("/api/books/search", api_search_books),
+    Route("/api/books/{book_id:int}", api_book_detail),
     Route("/api/books/{book_id:int}/similar", api_similar_books),
     Route("/api/explore", api_explore),
     Route("/api/evaluation", api_evaluation),

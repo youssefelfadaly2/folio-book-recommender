@@ -100,9 +100,9 @@ class HybridBookRecommender:
             reasons.append("Recommended by readers with similar rating patterns")
 
         if not reasons:
-            reasons.append(f"Highly rated in {info.get('primary_genre', 'Fiction')} ({info.get('average_rating', 4.0):.2f}★)")
+            reasons.append(f"Highly rated in {info.get('primary_genre', 'Fiction')} ({info.get('average_rating', 4.0):.2f} avg)")
 
-        return " • ".join(reasons[:2])
+        return ". ".join(reasons[:2])
 
     def recommend(
         self,
@@ -137,19 +137,34 @@ class HybridBookRecommender:
         tf_arr = self._map_dict_to_catalog_array(tf_pred_dict, self.tf_model.global_mean)
         svd_arr = self._map_dict_to_catalog_array(svd_pred_dict, self.svd_model.global_mean)
 
-        tf_norm = _minmax_norm(tf_arr) if tf_pred_dict else np.zeros(n_books, dtype=np.float32)
-        svd_norm = _minmax_norm(svd_arr) if svd_pred_dict else np.zeros(n_books, dtype=np.float32)
+        # Normalize scores strictly across UNRATED candidate items so already-rated self-matches
+        # do not compress unrated content scores relative to CF models
+        excluded = set(user_ratings.keys()) | (exclude_ids or set())
+        cand_mask = np.array([int(b) not in excluded for b in self.book_ids], dtype=bool)
+
+        def _norm_candidates(arr: np.ndarray) -> np.ndarray:
+            if not cand_mask.any():
+                return np.zeros_like(arr, dtype=np.float32)
+            vals = arr[cand_mask]
+            lo, hi = float(vals.min()), float(vals.max())
+            if hi - lo < 1e-8:
+                return np.zeros_like(arr, dtype=np.float32)
+            return np.clip((arr - lo) / (hi - lo), 0.0, 1.0).astype(np.float32)
+
+        content_norm = _norm_candidates(content_scores)
+        tf_norm = _norm_candidates(tf_arr) if tf_pred_dict else np.zeros(n_books, dtype=np.float32)
+        svd_norm = _norm_candidates(svd_arr) if svd_pred_dict else np.zeros(n_books, dtype=np.float32)
 
         if tf_pred_dict:
-            tf_norm = np.where(tf_in_cf, tf_norm, content_scores * 0.96)
+            tf_norm = np.where(tf_in_cf, tf_norm, content_norm)
         if svd_pred_dict:
-            svd_norm = np.where(svd_in_cf, svd_norm, content_scores * 0.96)
+            svd_norm = np.where(svd_in_cf, svd_norm, content_norm)
 
         if algorithm == "popular":
             final_scores = self.content_model.bayesian_quality.copy()
             strategy_note = "Popularity Baseline (Bayesian Weighted Average Rating)"
         elif algorithm == "content":
-            final_scores = content_scores.copy()
+            final_scores = content_norm.copy()
             strategy_note = (
                 "Content-Based Filtering (Scikit-learn TF-IDF + Cosine Similarity)"
                 if n_ratings > 0
@@ -157,14 +172,14 @@ class HybridBookRecommender:
             )
         elif algorithm == "tf_ncf":
             if n_ratings == 0:
-                final_scores = content_scores.copy()
+                final_scores = content_norm.copy()
                 strategy_note = "Cold Start Fallback: Rate at least 1 book to activate TensorFlow Neural CF"
             else:
                 final_scores = tf_norm.copy()
                 strategy_note = "Neural Collaborative Filtering (TensorFlow / Keras Embeddings)"
         elif algorithm == "svd":
             if n_ratings == 0:
-                final_scores = content_scores.copy()
+                final_scores = content_norm.copy()
                 strategy_note = "Cold Start Fallback: Rate at least 1 book to activate Scikit-learn SVD"
             else:
                 final_scores = svd_norm.copy()
@@ -172,10 +187,9 @@ class HybridBookRecommender:
         else:
             # Hybrid (default)
             w_cb, w_tf, w_svd, strategy_note = self.get_dynamic_weights(n_ratings)
-            final_scores = (w_cb * content_scores) + (w_tf * tf_norm) + (w_svd * svd_norm)
+            final_scores = (w_cb * content_norm) + (w_tf * tf_norm) + (w_svd * svd_norm)
 
         # Apply exclusions (already-rated books & optional extra exclusions)
-        excluded = set(user_ratings.keys()) | (exclude_ids or set())
         for bid in excluded:
             pos = self.book_id_to_pos.get(bid)
             if pos is not None:
@@ -289,7 +303,7 @@ class HybridBookRecommender:
             per_genre_count[pg] = per_genre_count.get(pg, 0) + 1
             info["book_id"] = bid
             info["bridge_score"] = round(float(np.clip(candidate_scores[pos], 0.0, 1.0)) * 100.0, 1)
-            info["reason"] = f"New genre for you ({pg}) • Acclaimed crossover pick ({info['average_rating']:.2f}★)"
+            info["reason"] = f"New genre for you ({pg}). Acclaimed crossover pick ({info['average_rating']:.2f} avg)"
             picked.append(info)
             if len(picked) >= top_n:
                 break

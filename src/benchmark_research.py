@@ -258,9 +258,9 @@ def run_api_latency_benchmark() -> list[dict]:
 def generate_benchmark_charts(topk_summary: dict, latency_rows: list[dict]) -> None:
     """Save thesis-ready Top-K Sensitivity and API Latency figures."""
     sns.set_theme(style="whitegrid")
-    forest = "#1B4D3E"
-    ochre = "#B85D19"
-    slate = "#3B6E8C"
+    forest = "#2563EB"
+    ochre = "#D97706"
+    slate = "#0F172A"
 
     # ------------------------------------------------------------------
     # Figure 6: Top-K Sensitivity Analysis
@@ -292,7 +292,7 @@ def generate_benchmark_charts(topk_summary: dict, latency_rows: list[dict]) -> N
 
     ax2 = axes[1]
     x_pos = np.arange(len(ks))
-    bars = ax2.bar(x_pos, cov, width=0.52, color="#E5EFEA", edgecolor=forest, linewidth=1.5, label="Catalog Coverage (%)")
+    bars = ax2.bar(x_pos, cov, width=0.52, color="#EFF6FF", edgecolor=forest, linewidth=1.5, label="Catalog Coverage (%)")
     for bar, val in zip(bars, cov):
         ax2.text(bar.get_x() + bar.get_width() / 2, max(2.2, val * 0.45), f"{val:.1f}%", ha="center", va="center", fontsize=9.2, fontweight="bold", color=forest)
     ax2.set_title("Catalog Coverage & Genre Diversity vs. K", fontsize=12, fontweight="bold", color="#16221E")

@@ -28,7 +28,7 @@ def run_verification() -> None:
     # 1. Database verification
     db = BookDatabase()
     summary = db.get_db_summary()
-    assert summary["books"] >= 10000, f"Expected >= 10,000 books, found {summary['books']}"
+    assert summary["books"] >= 1400, f"Expected >= 1,400 curated iconic books, found {summary['books']}"
     assert summary["users"] >= 4, f"Expected >= 4 demo users, found {summary['users']}"
     print(f"  [PASS] SQLite database verified ({summary['books']:,} books, {summary['users']} users, {summary['user_ratings']} ratings)")
 

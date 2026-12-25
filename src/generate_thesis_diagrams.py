@@ -26,51 +26,51 @@ from matplotlib.patches import FancyBboxPatch, Circle, Ellipse, Polygon, FancyAr
 
 from src.config import RAW_DATA_DIR, PROCESSED_DATA_DIR, REPORTS_DIR, FIGURES_DIR
 
-# Folio Editorial Color Palette
-INK = "#16221E"
-INK_SUB = "#465650"
-FOREST = "#1B4D3E"
-FOREST_SOFT = "#E5EFEA"
-OCHRE = "#B85D19"
-OCHRE_SOFT = "#F9EFE4"
-SLATE = "#2B5B76"
-SLATE_SOFT = "#E8F1F6"
-PAPER = "#F6F7F5"
-BORDER = "#B8C3BA"
+# Folio Modern 2026 Color Palette
+INK = "#0F172A"
+INK_SUB = "#475569"
+FOREST = "#2563EB"
+FOREST_SOFT = "#EFF6FF"
+OCHRE = "#D97706"
+OCHRE_SOFT = "#FEF3C7"
+SLATE = "#0EA5E9"
+SLATE_SOFT = "#E0F2FE"
+PAPER = "#FAFAFC"
+BORDER = "#CBD5E1"
 
 
 def generate_logo() -> None:
     """Figure 00: Folio Brand Logo & Mark."""
-    fig, ax = plt.subplots(figsize=(6.5, 2.4), dpi=300)
-    ax.set_xlim(0, 10)
+    fig, ax = plt.subplots(figsize=(6.8, 2.4), dpi=300)
+    ax.set_xlim(0, 10.5)
     ax.set_ylim(0, 3.6)
     ax.axis("off")
     fig.patch.set_facecolor("#FFFFFF")
 
-    # Rounded green emblem
-    emblem = FancyBboxPatch((0.55, 0.72), 2.15, 2.15, boxstyle="round,pad=0.05,rounding_size=0.38", facecolor=FOREST, edgecolor="none")
+    # Rounded cobalt emblem
+    emblem = FancyBboxPatch((0.55, 0.72), 2.15, 2.15, boxstyle="round,pad=0.05,rounding_size=0.44", facecolor=FOREST, edgecolor="none")
     ax.add_patch(emblem)
 
     # Book outline inside emblem
     bx, by, bw, bh = 1.05, 1.15, 1.15, 1.32
-    book = FancyBboxPatch((bx, by), bw, bh, boxstyle="round,pad=0.0,rounding_size=0.10", facecolor="none", edgecolor="#F6F7F5", linewidth=3.0)
+    book = FancyBboxPatch((bx, by), bw, bh, boxstyle="round,pad=0.0,rounding_size=0.12", facecolor="none", edgecolor="#FFFFFF", linewidth=3.2)
     ax.add_patch(book)
-    ax.plot([bx, bx + bw], [by + 0.28, by + 0.28], color="#F6F7F5", linewidth=2.6)
-    ax.plot([bx + 0.22, bx + 0.54], [by + 0.96, by + 0.96], color="#F6F7F5", linewidth=2.2, solid_capstyle="round")
-    ax.plot([bx + 0.22, bx + 0.54], [by + 0.72, by + 0.72], color="#F6F7F5", linewidth=2.2, solid_capstyle="round")
+    ax.plot([bx, bx + bw], [by + 0.28, by + 0.28], color="#FFFFFF", linewidth=2.8)
+    ax.plot([bx + 0.22, bx + 0.54], [by + 0.96, by + 0.96], color="#FFFFFF", linewidth=2.3, solid_capstyle="round")
+    ax.plot([bx + 0.22, bx + 0.54], [by + 0.72, by + 0.72], color="#FFFFFF", linewidth=2.3, solid_capstyle="round")
 
-    # Ochre ribbon bookmark
+    # Amber bookmark ribbon
     ribbon = Polygon(
         [(bx + 0.68, by + bh), (bx + 0.96, by + bh), (bx + 0.96, by + 0.78), (bx + 0.82, by + 0.90), (bx + 0.68, by + 0.78)],
         closed=True,
-        facecolor="#E39A45",
+        facecolor="#FBBF24",
         edgecolor="none",
     )
     ax.add_patch(ribbon)
 
-    # Wordmark + subtitle
-    ax.text(3.15, 2.02, "Folio", fontsize=44, fontweight="bold", fontfamily="serif", color=INK, va="center")
-    ax.text(3.20, 1.10, "AI-BASED PERSONALIZED BOOK RECOMMENDATION SYSTEM", fontsize=9.2, fontweight="bold", color=INK_SUB, va="center")
+    # Modern sans wordmark + subtitle
+    ax.text(3.15, 2.04, "Folio", fontsize=44, fontweight="bold", fontfamily="sans-serif", color=INK, va="center")
+    ax.text(3.20, 1.08, "AI-BASED PERSONALIZED BOOK RECOMMENDATION SYSTEM", fontsize=9.0, fontweight="bold", color=INK_SUB, va="center")
 
     plt.tight_layout(pad=0.2)
     plt.savefig(FIGURES_DIR / "00_folio_logo.png", bbox_inches="tight", facecolor="#FFFFFF")
@@ -129,9 +129,11 @@ def generate_data_cleaning_chart() -> None:
     axes[0].legend(frameon=True, loc="upper right", fontsize=8.8)
 
     # Right panel: Rating matrix & catalog filtering funnel
+    n_cf_users = stats.get("cf_users_count", 6000)
+    n_cf_books = stats.get("cf_books_count", 1385)
     stages = [
         "Raw Ratings\n(53,424 users)",
-        "Active Subset\n(6,000 users × 7,204 books)",
+        f"Curated Subset\n({n_cf_users:,} users × {n_cf_books:,} books)",
         "Training Split\n(80% per user)",
         "Held-Out Test Split\n(20% per user)",
     ]
@@ -200,13 +202,13 @@ def generate_use_case_diagram() -> None:
 
     use_cases = [
         (7.0, 7.55, "Register Account & Choose Favorite Genres", True, False),
-        (7.0, 6.65, "Sign In / Switch Demo Persona", True, False),
-        (7.0, 5.75, "Browse & Search 10,055 Books", True, True),
+        (7.0, 6.65, "Sign In / Switch Demo Reader Profile", True, False),
+        (7.0, 5.75, "Search Curated Catalog & Inspect Book Details", True, True),
         (7.0, 4.85, "View Personalized Recommendations (5 Models)", True, True),
         (7.0, 3.95, "Discover Similar Books (Item-to-Item)", True, True),
         (7.0, 3.05, "Explore New Genres (Anti-Filter-Bubble)", False, True),
         (7.0, 2.15, "Rate Books (1–5 Stars) & Save to Reading List", False, True),
-        (7.0, 1.25, "Inspect Offline Benchmarks & Switch WCAG Theme", True, True),
+        (7.0, 1.25, "Inspect Benchmarks & Switch WCAG 2.2 Theme", True, True),
     ]
 
     for ux, uy, text, guest_ok, reg_ok in use_cases:
@@ -251,11 +253,18 @@ def generate_architecture_diagram() -> None:
 
     ax.text(7.0, 7.42, "Folio System Architecture — Layered Request & AI Inference Pipeline", ha="center", va="center", fontsize=13, fontweight="bold", color=INK)
 
+    with open(REPORTS_DIR / "dataset_stats.json", "r", encoding="utf-8") as f:
+        stats = json.load(f)
+    with open(REPORTS_DIR / "evaluation_results.json", "r", encoding="utf-8") as f:
+        ev = json.load(f)
+    total_books = stats.get("enriched_catalog_books_count", stats.get("catalog_books_count", 1497))
+    ncf_rmse = ev.get("models", {}).get("Neural CF (TensorFlow)", {}).get("rmse", 0.8593)
+
     # Layer 1: Browser Frontend
     _draw_box(
         ax, 0.35, 2.20, 2.55, 2.65,
         "Web Client (Browser)",
-        "HTML5 / CSS3 / Vanilla JS\n6 Interactive Views\nWCAG 2.2 Themes\n(Light / Dark / Contrast)",
+        "HTML5 / CSS3 / Vanilla JS\n6 Views + Detail Drawer\nWCAG 2.2 Themes\n(Light / Dark / Contrast)",
         "#FFFFFF", FOREST, FOREST,
     )
 
@@ -272,9 +281,9 @@ def generate_architecture_diagram() -> None:
     ax.add_patch(ai_container)
     ax.text(8.775, 5.70, "Hybrid AI Recommendation Engine", ha="center", va="center", fontsize=10.2, fontweight="bold", color=OCHRE)
 
-    _draw_box(ax, 7.22, 4.28, 3.10, 1.05, "Content-Based (TF-IDF)", "Scikit-learn 8,000 features\nCosine Sim + Bayesian Avg", "#FFFFFF", SLATE, SLATE)
-    _draw_box(ax, 7.22, 2.95, 3.10, 1.05, "Collaborative (SVD)", "Scikit-learn TruncatedSVD\n35 factors + Ridge Folding-In", "#FFFFFF", SLATE, SLATE)
-    _draw_box(ax, 7.22, 1.62, 3.10, 1.05, "Neural CF (TensorFlow)", "Keras GMF + MLP Network\n32-dim Embeddings (0.8406 RMSE)", "#FFFFFF", SLATE, SLATE)
+    _draw_box(ax, 7.22, 4.28, 3.10, 1.05, "Content-Based (TF-IDF)", "Scikit-learn 8,000 features\nCosine Sim + Popularity Avg", "#FFFFFF", SLATE, INK)
+    _draw_box(ax, 7.22, 2.95, 3.10, 1.05, "Collaborative (SVD)", "Scikit-learn TruncatedSVD\n35 factors + Ridge Folding-In", "#FFFFFF", SLATE, INK)
+    _draw_box(ax, 7.22, 1.62, 3.10, 1.05, "Neural CF (TensorFlow)", f"Keras GMF + MLP Network\n32-dim Embeddings ({ncf_rmse:.4f} RMSE)", "#FFFFFF", SLATE, INK)
 
     blender = FancyBboxPatch((7.22, 0.72), 3.10, 0.66, boxstyle="round,pad=0.04,rounding_size=0.14", facecolor=OCHRE_SOFT, edgecolor=OCHRE, linewidth=1.5)
     ax.add_patch(blender)
@@ -284,8 +293,8 @@ def generate_architecture_diagram() -> None:
     _draw_box(
         ax, 11.25, 3.70, 2.40, 1.95,
         "SQLite Database",
-        "book_recommender.db\n10,055 Books, Users,\nLive Ratings & Shelf",
-        SLATE_SOFT, SLATE, SLATE,
+        f"book_recommender.db\n{total_books:,} Iconic Books,\nUsers, Ratings & Shelf",
+        SLATE_SOFT, SLATE, INK,
     )
     _draw_box(
         ax, 11.25, 1.05, 2.40, 1.95,

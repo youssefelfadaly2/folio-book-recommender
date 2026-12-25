@@ -12,6 +12,7 @@ Steps performed:
 
 from collections import defaultdict
 import json
+import re
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -26,6 +27,8 @@ from src.config import (
     REPORTS_DIR,
     CANONICAL_GENRE_KEYWORDS,
     NOISE_TAG_SUBSTRINGS,
+    CURATED_TOP_BOOKS,
+    EXCLUDED_TITLE_SUBSTRINGS,
     MIN_USER_RATINGS,
     MAX_USERS_CF,
     MIN_BOOK_RATINGS_CF,
@@ -64,8 +67,21 @@ def prepare_books_metadata() -> pd.DataFrame:
     book_tags = pd.read_csv(RAW_DATA_DIR / "book_tags.csv")
 
     # Basic metadata cleaning
-    books["title"] = books["title"].fillna("Unknown Title").astype(str).str.strip()
+    books["title"] = (
+        books["title"]
+        .fillna("Unknown Title")
+        .astype(str)
+        .str.strip()
+        .apply(lambda t: re.sub(r"\s+", " ", t))
+    )
     books["authors"] = books["authors"].fillna("Unknown Author").astype(str).str.strip()
+
+    # Keep English / international editions and remove multi-volume boxsets & study guides
+    lang_series = books["language_code"].fillna("eng").astype(str).str.lower().str.strip()
+    is_english = lang_series.eq("") | lang_series.str.startswith("en")
+    title_lower = books["title"].str.lower()
+    is_excluded = title_lower.apply(lambda t: any(sub in t for sub in EXCLUDED_TITLE_SUBSTRINGS))
+    books = books[is_english & ~is_excluded].copy()
 
     # Clean publication year (clamp unrealistic values and fill missing with median)
     pub_year = pd.to_numeric(books["original_publication_year"], errors="coerce")
@@ -75,7 +91,22 @@ def prepare_books_metadata() -> pd.DataFrame:
 
     books["average_rating"] = pd.to_numeric(books["average_rating"], errors="coerce").fillna(3.8)
     books["ratings_count"] = pd.to_numeric(books["ratings_count"], errors="coerce").fillna(0).astype(int)
-    books["image_url"] = books["image_url"].fillna("").astype(str)
+
+    # Upgrade Goodreads medium thumbnails (m/) to high-resolution covers (l/)
+    books["image_url"] = (
+        books["image_url"]
+        .fillna("")
+        .astype(str)
+        .apply(lambda u: re.sub(r"(\d+)m/", r"\1l/", u))
+    )
+
+    # Curate the top CURATED_TOP_BOOKS most widely read iconic titles (eliminates obscure tail noise)
+    books = (
+        books.sort_values("ratings_count", ascending=False)
+        .drop_duplicates(subset=["title"])
+        .head(CURATED_TOP_BOOKS)
+        .copy()
+    )
 
     # Map tags to genres and clean topical tags
     print("[2/4] Mapping crowd-sourced tags to canonical genres & clean descriptors...")
@@ -204,6 +235,7 @@ def prepare_ratings_and_splits(books_clean: pd.DataFrame) -> tuple[pd.DataFrame,
     sparsity = 1.0 - (len(cf_ratings) / (n_users * n_books))
 
     stats = {
+        "raw_books_count": 10000,
         "raw_ratings_count": int(raw_count),
         "raw_users_count": int(raw_users),
         "catalog_books_count": int(len(books_clean)),
@@ -228,27 +260,28 @@ def prepare_ratings_and_splits(books_clean: pd.DataFrame) -> tuple[pd.DataFrame,
 def generate_eda_figure(books_clean: pd.DataFrame, cf_ratings: pd.DataFrame) -> None:
     """Create a publication-quality EDA chart (Rating Distribution + Top Genres) for Chapter 3/4."""
     sns.set_theme(style="whitegrid")
-    fig, axes = plt.subplots(1, 2, figsize=(13, 5), dpi=150)
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5), dpi=180)
 
     # Panel A: Rating distribution
     rating_counts = cf_ratings["rating"].value_counts().sort_index()
-    colors_a = ["#94A3B8", "#64748B", "#475569", "#1E3A5F", "#C59B27"]
-    bars = axes[0].bar(rating_counts.index.astype(str), rating_counts.values, color=colors_a, edgecolor="#1E293B")
-    axes[0].set_title("User Rating Distribution (1–5 Stars)", fontsize=13, fontweight="bold", color="#1E3A5F")
+    colors_a = ["#CBD5E1", "#94A3B8", "#64748B", "#2563EB", "#F59E0B"]
+    bars = axes[0].bar(rating_counts.index.astype(str), rating_counts.values, color=colors_a, edgecolor="#0F172A", linewidth=0.8)
+    axes[0].set_title("User Rating Distribution (1–5 Stars)", fontsize=13, fontweight="bold", color="#0F172A")
     axes[0].set_xlabel("Star Rating", fontsize=11)
     axes[0].set_ylabel("Number of Ratings", fontsize=11)
     for bar in bars:
         h = bar.get_height()
-        axes[0].text(bar.get_x() + bar.get_width() / 2, h, f"{h:,}", ha="center", va="bottom", fontsize=9)
+        axes[0].text(bar.get_x() + bar.get_width() / 2, h, f"{h:,}", ha="center", va="bottom", fontsize=9, fontweight="bold")
 
-    # Panel B: Top 12 primary genres in catalog
+    # Panel B: Top 12 primary genres in curated catalog
     genre_counts = books_clean["primary_genre"].value_counts().head(12)[::-1]
-    axes[1].barh(genre_counts.index, genre_counts.values, color="#1E3A5F", edgecolor="#0F172A")
-    axes[1].set_title("Top 12 Primary Genres in Book Catalog", fontsize=13, fontweight="bold", color="#1E3A5F")
+    axes[1].barh(genre_counts.index, genre_counts.values, color="#2563EB", edgecolor="#0F172A", linewidth=0.7)
+    axes[1].set_title(f"Top 12 Primary Genres ({len(books_clean):,} Curated Books)", fontsize=13, fontweight="bold", color="#0F172A")
     axes[1].set_xlabel("Number of Books", fontsize=11)
     axes[1].set_xlim(0, genre_counts.max() * 1.18)
+    pad = max(3, genre_counts.max() * 0.02)
     for i, v in enumerate(genre_counts.values):
-        axes[1].text(v + 30, i, f"{v:,}", va="center", fontsize=9)
+        axes[1].text(v + pad, i, f"{v:,}", va="center", fontsize=9, fontweight="bold")
 
     plt.tight_layout()
     out_path = FIGURES_DIR / "01_eda_ratings_and_genres.png"

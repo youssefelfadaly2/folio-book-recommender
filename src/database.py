@@ -108,7 +108,7 @@ class BookDatabase:
     # ------------------------------------------------------------------
     # Seeding (Books + Demo Profiles)
     # ------------------------------------------------------------------
-    def seed_books(self, books_df: pd.DataFrame) -> int:
+    def seed_books(self, books_df: pd.DataFrame, clear_existing: bool = False) -> int:
         """Populate or refresh the books table from books_clean.csv (using native Python types for SQLite)."""
         records = [
             (
@@ -127,6 +127,8 @@ class BookDatabase:
             for r in books_df.itertuples(index=False)
         ]
         with self._connect() as conn:
+            if clear_existing:
+                conn.execute("DELETE FROM books")
             conn.executemany(
                 """
                 INSERT OR REPLACE INTO books (
@@ -138,6 +140,138 @@ class BookDatabase:
                 records,
             )
         return len(records)
+
+    def get_book_by_id(self, book_id: int) -> Optional[dict]:
+        """Return a single book record by book_id."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM books WHERE book_id = ?", (book_id,)).fetchone()
+        return dict(row) if row else None
+
+    def reset_demo_users_with_curated_profiles(self, books_df: pd.DataFrame) -> None:
+        """
+        Seed or refresh 4 recognizable modern demo personas using iconic books in the catalog:
+        - demo_nonfiction (Laila): Growth, Finance & Science (20 iconic ratings -> Full AI Hybrid)
+        - demo_fantasy    (Sarah): Modern Fiction, Fantasy & Sci-Fi (20 iconic ratings -> Full AI Hybrid)
+        - demo_mystery    (Omar):  Modern Thrillers & Mystery (20 iconic ratings -> Full AI Hybrid)
+        - demo_new_user   (Yousef): Brand-new reader (0 ratings -> Cold-Start Demo)
+        """
+        now = datetime.now(timezone.utc).isoformat()
+        title_lookup = [
+            (int(r.book_id), str(r.title).lower(), str(r.primary_genre), int(r.ratings_count))
+            for r in books_df.itertuples(index=False)
+        ]
+
+        def _find_books_by_keywords(keywords: list[str], fallback_genres: set[str], target_n: int = 20) -> list[int]:
+            picked: list[int] = []
+            seen: set[int] = set()
+            for kw in keywords:
+                kw_l = kw.lower()
+                for bid, tl, _, _ in sorted(title_lookup, key=lambda x: -x[3]):
+                    if bid not in seen and kw_l in tl:
+                        picked.append(bid)
+                        seen.add(bid)
+                        break
+            if len(picked) < target_n:
+                for bid, _, pg, _ in sorted(title_lookup, key=lambda x: -x[3]):
+                    if bid not in seen and pg in fallback_genres and bid <= 10000:
+                        picked.append(bid)
+                        seen.add(bid)
+                        if len(picked) >= target_n:
+                            break
+            return picked[:target_n]
+
+        curated_specs = [
+            (
+                "demo_nonfiction",
+                "Laila (Growth, Finance & Science)",
+                ["Psychology & Self-Help", "Business & Economics", "Science & Tech"],
+                [
+                    "sapiens", "thinking, fast and slow", "rich dad, poor dad",
+                    "the power of habit", "how to win friends", "the 7 habits",
+                    "steve jobs", "zero to one", "shoe dog", "man's search for meaning",
+                    "outliers", "freakonomics", "the lean startup", "quiet:",
+                    "mindset:", "blink:", "the tipping point", "good to great",
+                    "a short history of nearly everything", "guns, germs, and steel",
+                ],
+                {"Psychology & Self-Help", "Business & Economics", "Science & Tech", "Biography & Memoir"},
+            ),
+            (
+                "demo_fantasy",
+                "Sarah (Modern Fiction & Sci-Fi)",
+                ["Fantasy", "Science Fiction", "Young Adult"],
+                [
+                    "harry potter and the sorcerer", "the hunger games", "dune",
+                    "the martian", "ready player one", "ender's game",
+                    "the name of the wind", "a game of thrones", "the fault in our stars",
+                    "the alchemist", "1984", "catching fire", "the hobbit",
+                    "divergent", "the lightning thief", "the maze runner",
+                    "the final empire", "the hitchhiker's guide", "the giver", "fahrenheit 451",
+                ],
+                {"Fantasy", "Science Fiction", "Young Adult"},
+            ),
+            (
+                "demo_mystery",
+                "Omar (Thrillers & Mystery)",
+                ["Mystery & Thriller", "Historical Fiction"],
+                [
+                    "gone girl", "the da vinci code", "the girl with the dragon tattoo",
+                    "the girl on the train", "angels & demons", "and then there were none",
+                    "murder on the orient express", "the shining", "shutter island",
+                    "big little lies", "in cold blood", "the silence of the lambs",
+                    "sharp objects", "dark places", "before i go to sleep",
+                    "misery", "the godfather", "fight club", "the kite runner", "the book thief",
+                ],
+                {"Mystery & Thriller", "Horror"},
+            ),
+        ]
+
+        with self._connect() as conn:
+            for username, display_name, fav_genres, keywords, fb_genres in curated_specs:
+                row = conn.execute("SELECT user_id FROM users WHERE username = ?", (username,)).fetchone()
+                if row:
+                    uid = row["user_id"]
+                    conn.execute(
+                        "UPDATE users SET display_name = ?, favorite_genres = ? WHERE user_id = ?",
+                        (display_name, "|".join(fav_genres), uid),
+                    )
+                    conn.execute("DELETE FROM user_ratings WHERE user_id = ?", (uid,))
+                else:
+                    cur = conn.execute(
+                        """
+                        INSERT INTO users (username, display_name, password_hash, favorite_genres, dataset_user_id, created_at)
+                        VALUES (?, ?, ?, ?, NULL, ?)
+                        """,
+                        (username, display_name, _hash_password("demo123"), "|".join(fav_genres), now),
+                    )
+                    uid = cur.lastrowid
+
+                bids = _find_books_by_keywords(keywords, fb_genres, target_n=20)
+                rating_records = [
+                    (uid, bid, 5.0 if i < 12 else 4.0, now)
+                    for i, bid in enumerate(bids)
+                ]
+                conn.executemany(
+                    "INSERT OR REPLACE INTO user_ratings (user_id, book_id, rating, updated_at) VALUES (?, ?, ?, ?)",
+                    rating_records,
+                )
+
+            # Cold-start reader (Yousef — 0 ratings)
+            cold_row = conn.execute("SELECT user_id FROM users WHERE username = 'demo_new_user'").fetchone()
+            cold_genres = "Psychology & Self-Help|Business & Economics|Science & Tech|Mystery & Thriller"
+            if cold_row:
+                conn.execute(
+                    "UPDATE users SET display_name = ?, favorite_genres = ? WHERE user_id = ?",
+                    ("Yousef (New Reader — Cold Start)", cold_genres, cold_row["user_id"]),
+                )
+                conn.execute("DELETE FROM user_ratings WHERE user_id = ?", (cold_row["user_id"],))
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO users (username, display_name, password_hash, favorite_genres, dataset_user_id, created_at)
+                    VALUES (?, ?, ?, ?, NULL, ?)
+                    """,
+                    ("demo_new_user", "Yousef (New Reader — Cold Start)", _hash_password("demo123"), cold_genres, now),
+                )
 
     def seed_demo_users(self, train_ratings_df: pd.DataFrame, books_df: pd.DataFrame) -> None:
         """

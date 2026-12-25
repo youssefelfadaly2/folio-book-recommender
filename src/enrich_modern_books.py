@@ -429,24 +429,355 @@ MODERN_BOOKS = [
         "historical-fiction science chemistry humor 1960s feminism witty",
         "9780385547345",
     ),
+
+    # --- Additional Iconic Modern Bestsellers (2014–2025) Across Every Genre ---
+    (
+        "The Let Them Theory: A Life-Changing Tool That Millions of People Can't Stop Talking About",
+        "Mel Robbins", 2024, 4.25, 240000,
+        "Psychology & Self-Help", "Psychology & Self-Help",
+        "self-help mindset relationships boundaries happiness psychology personal-growth habits",
+        "9781401971366",
+    ),
+    (
+        "Hidden Potential: The Science of Achieving Greater Things",
+        "Adam M. Grant", 2023, 4.18, 125000,
+        "Psychology & Self-Help", "Psychology & Self-Help|Business & Economics",
+        "psychology learning growth talent education potential leadership mindset",
+        "9780593653142",
+    ),
+    (
+        "Slow Productivity: The Lost Art of Accomplishment Without Burnout",
+        "Cal Newport", 2024, 4.08, 95000,
+        "Psychology & Self-Help", "Psychology & Self-Help|Business & Economics",
+        "productivity focus work-life-balance habits deep-work burnout career",
+        "9780593544853",
+    ),
+    (
+        "Clear Thinking: Turning Ordinary Moments into Extraordinary Results",
+        "Shane Parrish", 2023, 4.22, 92000,
+        "Psychology & Self-Help", "Psychology & Self-Help|Business & Economics|Philosophy & Religion",
+        "decision-making critical-thinking mental-models psychology leadership clarity",
+        "9780593086117",
+    ),
+    (
+        "Grit: The Power of Passion and Perseverance",
+        "Angela Duckworth", 2016, 4.08, 340000,
+        "Psychology & Self-Help", "Psychology & Self-Help|Business & Economics",
+        "psychology perseverance discipline achievement habits education mindset success",
+        "9781501111105",
+    ),
+    (
+        "Essentialism: The Disciplined Pursuit of Less",
+        "Greg McKeown", 2014, 4.06, 225000,
+        "Business & Economics", "Business & Economics|Psychology & Self-Help",
+        "productivity minimalism priorities focus leadership time-management strategy",
+        "9780804137386",
+    ),
+    (
+        "The Subtle Art of Not Giving a F*ck",
+        "Mark Manson", 2016, 3.90, 1250000,
+        "Psychology & Self-Help", "Psychology & Self-Help|Philosophy & Religion",
+        "self-help philosophy mindset honesty resilience happiness psychology modern-life",
+        "9780062457714",
+    ),
+    (
+        "The 48 Laws of Power",
+        "Robert Greene", 1998, 4.16, 480000,
+        "Business & Economics", "Business & Economics|History|Psychology & Self-Help",
+        "strategy power psychology history leadership influence human-nature",
+        "9780140280197",
+    ),
+    (
+        "Hooked: How to Build Habit-Forming Products",
+        "Nir Eyal", 2014, 4.13, 120000,
+        "Business & Economics", "Business & Economics|Science & Tech|Psychology & Self-Help",
+        "product-design technology startups psychology behavior ux design marketing",
+        "9781591847786",
+    ),
+    (
+        "Designing Data-Intensive Applications",
+        "Martin Kleppmann", 2017, 4.71, 65000,
+        "Science & Tech", "Science & Tech",
+        "computer-science software-engineering distributed-systems databases architecture programming",
+        "9781449373320",
+    ),
+    (
+        "Clean Code: A Handbook of Agile Software Craftsmanship",
+        "Robert C. Martin", 2008, 4.39, 95000,
+        "Science & Tech", "Science & Tech",
+        "programming software-engineering computer-science architecture coding best-practices",
+        "9780132350884",
+    ),
+    (
+        "The Coming Wave: Technology, Power, and the Twenty-First Century's Greatest Dilemma",
+        "Mustafa Suleyman", 2023, 4.15, 78000,
+        "Science & Tech", "Science & Tech|Business & Economics|History",
+        "artificial-intelligence technology future policy machine-learning biotech society",
+        "9780593593950",
+    ),
+    (
+        "Chip War: The Fight for the World's Most Critical Technology",
+        "Chris Miller", 2022, 4.42, 110000,
+        "Science & Tech", "Science & Tech|History|Business & Economics",
+        "semiconductors technology geopolitics hardware history computing engineering",
+        "9781982172008",
+    ),
+    (
+        "Life 3.0: Being Human in the Age of Artificial Intelligence",
+        "Max Tegmark", 2017, 4.02, 115000,
+        "Science & Tech", "Science & Tech|Philosophy & Religion",
+        "artificial-intelligence future physics machine-learning ethics technology science",
+        "9781101946596",
+    ),
+    (
+        "Astrophysics for People in a Hurry",
+        "Neil deGrasse Tyson", 2017, 4.09, 360000,
+        "Science & Tech", "Science & Tech",
+        "astronomy physics space universe science cosmology popular-science",
+        "9780393609394",
+    ),
+    (
+        "Brief Answers to the Big Questions",
+        "Stephen Hawking", 2018, 4.30, 185000,
+        "Science & Tech", "Science & Tech|Philosophy & Religion",
+        "physics cosmology universe space artificial-intelligence science future",
+        "9781984819192",
+    ),
+    (
+        "Homo Deus: A Brief History of Tomorrow",
+        "Yuval Noah Harari", 2015, 4.21, 410000,
+        "History", "History|Science & Tech|Philosophy & Religion",
+        "future artificial-intelligence history humanity technology evolution society",
+        "9780062464316",
+    ),
+    (
+        "Prisoners of Geography: Ten Maps That Tell You Everything You Need to Know About Global Politics",
+        "Tim Marshall", 2015, 4.24, 215000,
+        "History", "History|Business & Economics",
+        "geopolitics history geography politics world-affairs international-relations",
+        "9781501121463",
+    ),
+    (
+        "The Silk Roads: A New History of the World",
+        "Peter Frankopan", 2015, 4.18, 165000,
+        "History", "History|Business & Economics",
+        "world-history trade empires civilizations politics asia europe economics",
+        "9781101946329",
+    ),
+    (
+        "Spare",
+        "Prince Harry", 2023, 3.87, 520000,
+        "Biography & Memoir", "Biography & Memoir|History",
+        "memoir biography royal-family british family personal-story celebrity",
+        "9780593593806",
+    ),
+    (
+        "I'm Glad My Mom Died",
+        "Jennette McCurdy", 2022, 4.46, 1350000,
+        "Biography & Memoir", "Biography & Memoir|Humor & Comics",
+        "memoir family comedy hollywood resilience healing autobiography",
+        "9781982185824",
+    ),
+    (
+        "Crying in H Mart",
+        "Michelle Zauner", 2021, 4.32, 680000,
+        "Biography & Memoir", "Biography & Memoir",
+        "memoir family grief food music identity korean-american moving",
+        "9780525657743",
+    ),
+    (
+        "It Ends with Us",
+        "Colleen Hoover", 2016, 4.15, 3600000,
+        "Romance", "Romance",
+        "contemporary-romance drama emotional love relationships bestselling",
+        "9781501110368",
+    ),
+    (
+        "The Love Hypothesis",
+        "Ali Hazelwood", 2021, 4.14, 1550000,
+        "Romance", "Romance|Humor & Comics",
+        "romantic-comedy academia science contemporary-romance witty love",
+        "9780593336823",
+    ),
+    (
+        "Beach Read",
+        "Emily Henry", 2020, 4.02, 1320000,
+        "Romance", "Romance|Humor & Comics",
+        "contemporary-romance writers witty summer love humor drama",
+        "9781984806734",
+    ),
+    (
+        "Book Lovers",
+        "Emily Henry", 2022, 4.14, 1280000,
+        "Romance", "Romance|Humor & Comics",
+        "romantic-comedy books publishing witty contemporary-romance enemies-to-lovers",
+        "9780593334836",
+    ),
+    (
+        "Iron Flame",
+        "Rebecca Yarros", 2023, 4.37, 1380000,
+        "Fantasy", "Fantasy|Romance",
+        "fantasy dragons magic academy romance epic-fantasy action",
+        "9781649374172",
+    ),
+    (
+        "A Court of Thorns and Roses",
+        "Sarah J. Maas", 2015, 4.18, 2900000,
+        "Fantasy", "Fantasy|Romance|Young Adult",
+        "fantasy fae magic romance adventure young-adult epic-fantasy",
+        "9781619634442",
+    ),
+    (
+        "A Court of Mist and Fury",
+        "Sarah J. Maas", 2016, 4.64, 2150000,
+        "Fantasy", "Fantasy|Romance|Young Adult",
+        "fantasy magic romance fae adventure epic-fantasy action",
+        "9781619634466",
+    ),
+    (
+        "The Song of Achilles",
+        "Madeline Miller", 2011, 4.33, 1820000,
+        "Historical Fiction", "Historical Fiction|Fantasy|Romance",
+        "greek-mythology historical-fiction romance epic tragedy literary-fiction",
+        "9780062060624",
+    ),
+    (
+        "Babel: Or the Necessity of Violence",
+        "R.F. Kuang", 2022, 4.24, 490000,
+        "Fantasy", "Fantasy|Historical Fiction",
+        "dark-academia historical-fantasy oxford language magic empire literary",
+        "9780063021426",
+    ),
+    (
+        "Yellowface",
+        "R.F. Kuang", 2023, 3.84, 650000,
+        "Mystery & Thriller", "Mystery & Thriller|Humor & Comics",
+        "satire publishing contemporary-fiction suspense drama dark-humor",
+        "9780063250833",
+    ),
+    (
+        "The Three-Body Problem",
+        "Cixin Liu", 2014, 4.09, 430000,
+        "Science Fiction", "Science Fiction|Science & Tech",
+        "hard-sci-fi physics aliens first-contact space china speculative",
+        "9780765382030",
+    ),
+    (
+        "Dark Matter",
+        "Blake Crouch", 2016, 4.14, 690000,
+        "Science Fiction", "Science Fiction|Mystery & Thriller",
+        "sci-fi thriller multiverse quantum-physics fast-paced suspense mind-bending",
+        "9781101904220",
+    ),
+    (
+        "Recursion",
+        "Blake Crouch", 2019, 4.16, 360000,
+        "Science Fiction", "Science Fiction|Mystery & Thriller",
+        "sci-fi time-travel memory thriller neuroscience suspense mind-bending",
+        "9781524759780",
+    ),
+    (
+        "Klara and the Sun",
+        "Kazuo Ishiguro", 2021, 3.79, 420000,
+        "Science Fiction", "Science Fiction|Classics",
+        "artificial-intelligence literary-fiction sci-fi robots humanity future",
+        "9780593318171",
+    ),
+    (
+        "The Guest List",
+        "Lucy Foley", 2020, 3.84, 1120000,
+        "Mystery & Thriller", "Mystery & Thriller",
+        "mystery thriller whodunit wedding island suspense secrets",
+        "9780062868930",
+    ),
+    (
+        "None of This Is True",
+        "Lisa Jewell", 2023, 4.16, 610000,
+        "Mystery & Thriller", "Mystery & Thriller",
+        "psychological-thriller suspense podcast dark-secrets twist mystery",
+        "9781982179007",
+    ),
+    (
+        "The Maid",
+        "Nita Prose", 2022, 3.80, 590000,
+        "Mystery & Thriller", "Mystery & Thriller",
+        "cozy-mystery hotel detective crime whodunit heartwarming suspense",
+        "9780593356159",
+    ),
+    (
+        "Anxious People",
+        "Fredrik Backman", 2019, 4.21, 1080000,
+        "Humor & Comics", "Humor & Comics|Mystery & Thriller",
+        "contemporary-fiction humor heartwarming swedish-fiction empathy drama",
+        "9781501160837",
+    ),
+    (
+        "A Gentleman in Moscow",
+        "Amor Towles", 2016, 4.34, 790000,
+        "Historical Fiction", "Historical Fiction|Classics",
+        "historical-fiction russia hotel literary-fiction witty elegant drama",
+        "9780670026197",
+    ),
+    (
+        "Pachinko",
+        "Min Jin Lee", 2017, 4.31, 610000,
+        "Historical Fiction", "Historical Fiction|Classics",
+        "historical-fiction family-saga korea japan immigration literary-fiction",
+        "9781455563937",
+    ),
+    (
+        "Normal People",
+        "Sally Rooney", 2018, 3.82, 1480000,
+        "Romance", "Romance|Classics",
+        "literary-fiction contemporary ireland coming-of-age relationships drama",
+        "9781984822178",
+    ),
+    (
+        "The Women",
+        "Kristin Hannah", 2024, 4.60, 740000,
+        "Historical Fiction", "Historical Fiction",
+        "historical-fiction vietnam-war nurses courage drama emotional bestselling",
+        "9781250178633",
+    ),
+    (
+        "Demon Copperhead",
+        "Barbara Kingsolver", 2022, 4.49, 640000,
+        "Classics", "Classics|Historical Fiction",
+        "literary-fiction coming-of-age appalachia social-commentary resilience",
+        "9780063251922",
+    ),
 ]
 
 
+def _normalize_title_key(title: str) -> str:
+    """Normalize title before ':' or '(' to prevent duplicate editions."""
+    t = str(title).lower().strip()
+    for sep in (":", "("):
+        if sep in t:
+            t = t.split(sep, 1)[0].strip()
+    return " ".join(t.split())
+
+
 def enrich_catalog() -> int:
+    import json
+    from src.config import REPORTS_DIR
+
     books_path = PROCESSED_DATA_DIR / "books_clean.csv"
     books_df = pd.read_csv(books_path)
 
-    # Keep only base 1..10000 first so script is idempotent on reruns
+    # Keep only curated base books (book_id <= 10000) so script is idempotent on reruns
     base_df = books_df[books_df["book_id"] <= 10000].copy()
-    existing_lower = set(base_df["title"].astype(str).str.lower().str.strip())
+    existing_keys = {_normalize_title_key(t) for t in base_df["title"]}
 
     new_rows = []
     next_book_id = 10001
     next_gid = 90000001
 
     for title, authors, year, avg_r, r_cnt, p_genre, genres, top_tags, isbn13 in MODERN_BOOKS:
-        if title.lower().strip() in existing_lower:
+        t_key = _normalize_title_key(title)
+        if t_key in existing_keys:
             continue
+        existing_keys.add(t_key)
         image_url = f"https://covers.openlibrary.org/b/isbn/{isbn13}-L.jpg?default=false"
         new_rows.append({
             "book_id": next_book_id,
@@ -467,23 +798,27 @@ def enrich_catalog() -> int:
     enriched_df = pd.concat([base_df, pd.DataFrame(new_rows)], ignore_index=True)
     enriched_df.to_csv(books_path, index=False)
 
-    # Update SQLite database catalog & update Yousef's Cold-Start favorite genres
+    # Refresh SQLite database cleanly with ONLY the curated iconic + modern books
     db = BookDatabase()
-    total_seeded = db.seed_books(enriched_df)
+    total_seeded = db.seed_books(enriched_df, clear_existing=True)
+    db.reset_demo_users_with_curated_profiles(enriched_df)
 
-    yousef = db.get_user_by_username("demo_new_user")
-    if yousef:
-        db.update_favorite_genres(
-            yousef["user_id"],
-            ["Psychology & Self-Help", "Business & Economics", "Science & Tech", "Mystery & Thriller"],
-        )
+    # Update dataset_stats.json with enriched catalog count
+    stats_path = REPORTS_DIR / "dataset_stats.json"
+    if stats_path.exists():
+        with open(stats_path, "r", encoding="utf-8") as f:
+            stats = json.load(f)
+        stats["modern_bestsellers_added"] = int(len(new_rows))
+        stats["enriched_catalog_books_count"] = int(len(enriched_df))
+        with open(stats_path, "w", encoding="utf-8") as f:
+            json.dump(stats, f, indent=2)
 
-    # Refit Content-Based TF-IDF over all 10,055 books (fast: ~2 seconds!)
+    # Refit Content-Based TF-IDF over the full curated + modern catalog
     cb_model = ContentBasedRecommender().fit(enriched_df)
     cb_model.save(MODELS_DIR / "content_based.joblib")
 
-    print(f"Added {len(new_rows)} modern bestsellers (2014-2025). Total catalog: {total_seeded:,} books.")
-    print("Refitted Content-Based TF-IDF model for instant Item Cold-Start support!")
+    print(f"Added {len(new_rows)} modern global bestsellers (2014-2025). Total curated catalog: {total_seeded:,} iconic books.")
+    print("Refreshed SQLite demo personas and Content-Based TF-IDF model!")
     return len(new_rows)
 
 

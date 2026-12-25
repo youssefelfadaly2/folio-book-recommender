@@ -13,103 +13,103 @@
     "hybrid": [
       {
         "k": 3,
-        "precision": 0.77,
-        "recall": 0.1161,
-        "ndcg": 0.7817,
-        "coverage_pct": 8.73,
-        "avg_genres": 1.8
+        "precision": 0.6717,
+        "recall": 0.1444,
+        "ndcg": 0.6979,
+        "coverage_pct": 23.75,
+        "avg_genres": 1.9
       },
       {
         "k": 5,
-        "precision": 0.724,
-        "recall": 0.18,
-        "ndcg": 0.7468,
-        "coverage_pct": 13.46,
-        "avg_genres": 2.46
+        "precision": 0.5945,
+        "recall": 0.2102,
+        "ndcg": 0.6384,
+        "coverage_pct": 33.0,
+        "avg_genres": 2.57
       },
       {
         "k": 10,
-        "precision": 0.6355,
-        "recall": 0.3097,
-        "ndcg": 0.6798,
-        "coverage_pct": 23.75,
-        "avg_genres": 3.74
+        "precision": 0.4933,
+        "recall": 0.3449,
+        "ndcg": 0.5609,
+        "coverage_pct": 50.04,
+        "avg_genres": 3.9
       },
       {
         "k": 20,
-        "precision": 0.5294,
-        "recall": 0.5106,
-        "ndcg": 0.6248,
-        "coverage_pct": 41.73,
-        "avg_genres": 5.66
+        "precision": 0.3762,
+        "recall": 0.5198,
+        "ndcg": 0.5539,
+        "coverage_pct": 70.25,
+        "avg_genres": 5.83
       }
     ],
     "content": [
       {
         "k": 3,
-        "precision": 0.7375,
-        "recall": 0.1099,
-        "ndcg": 0.7423,
-        "coverage_pct": 11.22,
-        "avg_genres": 1.64
+        "precision": 0.6483,
+        "recall": 0.1397,
+        "ndcg": 0.6742,
+        "coverage_pct": 29.24,
+        "avg_genres": 1.7
       },
       {
         "k": 5,
-        "precision": 0.699,
-        "recall": 0.1716,
-        "ndcg": 0.7146,
-        "coverage_pct": 16.88,
-        "avg_genres": 2.12
+        "precision": 0.595,
+        "recall": 0.2124,
+        "ndcg": 0.6312,
+        "coverage_pct": 39.57,
+        "avg_genres": 2.31
       },
       {
         "k": 10,
-        "precision": 0.6345,
-        "recall": 0.3077,
-        "ndcg": 0.6657,
-        "coverage_pct": 28.48,
-        "avg_genres": 3.09
+        "precision": 0.5035,
+        "recall": 0.3501,
+        "ndcg": 0.5636,
+        "coverage_pct": 58.77,
+        "avg_genres": 3.44
       },
       {
         "k": 20,
-        "precision": 0.545,
-        "recall": 0.5221,
-        "ndcg": 0.625,
-        "coverage_pct": 47.29,
-        "avg_genres": 4.66
+        "precision": 0.399,
+        "recall": 0.5462,
+        "ndcg": 0.5687,
+        "coverage_pct": 79.06,
+        "avg_genres": 5.04
       }
     ],
     "tf_ncf": [
       {
         "k": 3,
-        "precision": 0.5067,
-        "recall": 0.0748,
-        "ndcg": 0.5204,
-        "coverage_pct": 7.52,
-        "avg_genres": 2.35
+        "precision": 0.4183,
+        "recall": 0.089,
+        "ndcg": 0.4377,
+        "coverage_pct": 23.83,
+        "avg_genres": 2.25
       },
       {
         "k": 5,
-        "precision": 0.473,
-        "recall": 0.1165,
-        "ndcg": 0.4931,
-        "coverage_pct": 11.58,
-        "avg_genres": 3.45
+        "precision": 0.375,
+        "recall": 0.1333,
+        "ndcg": 0.4035,
+        "coverage_pct": 33.14,
+        "avg_genres": 3.19
       },
       {
         "k": 10,
-        "precision": 0.4025,
-        "recall": 0.1988,
-        "ndcg": 0.4384,
-        "coverage_pct": 21.5,
-        "avg_genres": 5.52
+        "precision": 0.32,
+        "recall": 0.2235,
+        "ndcg": 0.3609,
+        "coverage_pct": 48.3,
+        "avg_genres": 5.12
       },
       {
         "k": 20,
-        "precision": 0.3419,
-        "recall": 0.3363,
-        "ndcg": 0.4083,
-        "coverage_pct": 38.83,
-        "avg_genres": 8.34
+        "precision": 0.2604,
+        "recall": 0.3603,
+        "ndcg": 0.3701,
+        "coverage_pct": 70.83,
+        "avg_genres": 7.86
       }
     ]
   },
@@ -118,61 +118,61 @@
       "label": "Hybrid AI (Active Reader)",
       "endpoint": "/api/recommendations?user_id=1&algorithm=hybrid&limit=12",
       "runs": 25,
-      "mean_ms": 24.33,
-      "median_ms": 23.71,
-      "p95_ms": 28.28,
-      "min_ms": 22.93,
-      "max_ms": 31.1
+      "mean_ms": 17.95,
+      "median_ms": 16.16,
+      "p95_ms": 24.42,
+      "min_ms": 14.62,
+      "max_ms": 25.39
     },
     {
       "label": "Cold-Start (New Reader)",
       "endpoint": "/api/recommendations?user_id=4&algorithm=hybrid&limit=12",
       "runs": 25,
-      "mean_ms": 11.39,
-      "median_ms": 11.23,
-      "p95_ms": 13.99,
-      "min_ms": 10.33,
-      "max_ms": 14.5
+      "mean_ms": 7.82,
+      "median_ms": 7.15,
+      "p95_ms": 11.07,
+      "min_ms": 6.61,
+      "max_ms": 12.22
     },
     {
       "label": "TensorFlow NCF (Active)",
       "endpoint": "/api/recommendations?user_id=1&algorithm=tf_ncf&limit=12",
       "runs": 25,
-      "mean_ms": 24.21,
-      "median_ms": 23.96,
-      "p95_ms": 25.69,
-      "min_ms": 23.16,
-      "max_ms": 29.15
+      "mean_ms": 16.53,
+      "median_ms": 16.04,
+      "p95_ms": 19.15,
+      "min_ms": 15.39,
+      "max_ms": 20.94
     },
     {
       "label": "Explore New Genres",
       "endpoint": "/api/explore?user_id=1&limit=8",
       "runs": 25,
-      "mean_ms": 11.01,
-      "median_ms": 10.74,
-      "p95_ms": 11.99,
-      "min_ms": 10.39,
-      "max_ms": 13.79
+      "mean_ms": 6.66,
+      "median_ms": 6.38,
+      "p95_ms": 7.91,
+      "min_ms": 5.91,
+      "max_ms": 8.82
     },
     {
       "label": "Similar Books (Item-Item)",
       "endpoint": "/api/books/1/similar?limit=8",
       "runs": 25,
-      "mean_ms": 7.18,
-      "median_ms": 7.23,
-      "p95_ms": 7.72,
-      "min_ms": 6.7,
-      "max_ms": 7.85
+      "mean_ms": 2.44,
+      "median_ms": 2.34,
+      "p95_ms": 3.0,
+      "min_ms": 2.18,
+      "max_ms": 3.34
     },
     {
       "label": "Catalog Search (SQLite)",
       "endpoint": "/api/books/search?q=Atomic+Habits&limit=20",
       "runs": 25,
-      "mean_ms": 11.49,
-      "median_ms": 11.03,
-      "p95_ms": 13.81,
-      "min_ms": 10.78,
-      "max_ms": 18.48
+      "mean_ms": 3.7,
+      "median_ms": 3.67,
+      "p95_ms": 4.15,
+      "min_ms": 3.37,
+      "max_ms": 4.22
     }
   ]
 }

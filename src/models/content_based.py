@@ -59,6 +59,7 @@ class ContentBasedRecommender:
         self.book_ids: np.ndarray = np.array([], dtype=int)
         self.book_id_to_idx: dict[int, int] = {}
         self.bayesian_quality: np.ndarray = np.array([], dtype=float)
+        self.recency_score: np.ndarray = np.array([], dtype=float)
         self.book_avg_rating: np.ndarray = np.array([], dtype=float)
         self.global_mean: float = 4.0
 
@@ -91,16 +92,23 @@ class ContentBasedRecommender:
         )
         self.tfidf_matrix = self.vectorizer.fit_transform(soups)
 
-        # Bayesian weighted rating (IMDB formula): balances rating score and vote volume
+        # Bayesian weighted rating + log-popularity balance so iconic global hits rank cleanly
         C = float(books_df["average_rating"].mean())
-        m = float(books_df["ratings_count"].quantile(0.60))
+        m = float(books_df["ratings_count"].quantile(0.65))
         v = books_df["ratings_count"].astype(float).values
         R = books_df["average_rating"].astype(float).values
         self.global_mean = C
         self.book_avg_rating = R
         wr = (v / (v + m)) * R + (m / (v + m)) * C
-        # Normalize Bayesian quality to [0, 1]
-        self.bayesian_quality = (wr - wr.min()) / (wr.max() - wr.min() + 1e-8)
+        wr_norm = (wr - wr.min()) / (wr.max() - wr.min() + 1e-8)
+
+        log_pop = np.log1p(np.maximum(0.0, v))
+        pop_norm = (log_pop - log_pop.min()) / (log_pop.max() - log_pop.min() + 1e-8)
+        self.bayesian_quality = 0.58 * wr_norm + 0.42 * pop_norm
+
+        # Smooth modern recency score [0, 1] used gently during Cold-Start onboarding
+        years = books_df["original_publication_year"].astype(float).values
+        self.recency_score = np.clip((years - 1995.0) / 30.0, 0.0, 1.0)
 
         print(f"[ContentBased] Fitted TF-IDF matrix: shape={self.tfidf_matrix.shape}")
         return self
@@ -167,8 +175,12 @@ class ContentBasedRecommender:
         s_min, s_max = float(sims.min()), float(sims.max())
         sims_norm = (sims - s_min) / (s_max - s_min + 1e-8)
 
-        # Blend 82% topical similarity + 18% Bayesian book quality
-        final_scores = 0.82 * sims_norm + 0.18 * self.bayesian_quality
+        # Blend topical similarity + Bayesian/popularity quality (plus gentle recency for Cold Start)
+        if len(valid_rated) == 0:
+            recency = getattr(self, "recency_score", np.zeros(n_books, dtype=float))
+            final_scores = 0.58 * sims_norm + 0.26 * self.bayesian_quality + 0.16 * recency
+        else:
+            final_scores = 0.80 * sims_norm + 0.20 * self.bayesian_quality
         return final_scores
 
     def recommend_for_user(

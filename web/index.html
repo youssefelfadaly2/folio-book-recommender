@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Folio — Personalized Book Recommendation System</title>
+  <title>Folio — AI Book Discovery</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
 </head>
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -16,27 +16,34 @@
   <!-- Top Navigation Header -->
   <header class="site-header">
     <div class="container header-inner">
-      <a href="#for-you" class="brand" id="brand-home" aria-label="Folio home — Personalized Book Recommendation System">
+      <a href="#for-you" class="brand" id="brand-home" aria-label="Folio home — AI Book Discovery">
         <span class="brand-mark" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 64 64" fill="none">
-            <path d="M14 12h30a4 4 0 0 1 4 4v36H18a4 4 0 0 0-4 4V12z" stroke="currentColor" stroke-width="4.2" stroke-linejoin="round"/>
-            <path d="M14 52a4 4 0 0 1 4-4h30" stroke="currentColor" stroke-width="4.2" stroke-linecap="round"/>
-            <path d="M35 12v16l4.5-3.2L44 28V12z" fill="#E39A45"/>
+            <path d="M15 13h28a5 5 0 0 1 5 5v33H20a5 5 0 0 0-5 5V13z" stroke="currentColor" stroke-width="4.4" stroke-linejoin="round"/>
+            <path d="M15 51a5 5 0 0 1 5-5h28" stroke="currentColor" stroke-width="4.4" stroke-linecap="round"/>
+            <path d="M35 13v16l4.5-3.2L44 29V13z" fill="#FBBF24"/>
           </svg>
         </span>
         <span class="brand-name">Folio</span>
       </a>
 
-      <nav class="primary-nav" aria-label="Main views">
+      <nav class="primary-nav" aria-label="Main navigation">
         <button class="nav-link is-active" data-view="for-you" aria-current="page">For you</button>
-        <button class="nav-link" data-view="browse">Browse catalog</button>
-        <button class="nav-link" data-view="similar">Similar books</button>
+        <button class="nav-link" data-view="browse">Catalog</button>
+        <button class="nav-link" data-view="similar">Similar</button>
         <button class="nav-link" data-view="explore">New genres</button>
         <button class="nav-link" data-view="shelf">My shelf</button>
-        <button class="nav-link" data-view="results">Model results</button>
+        <button class="nav-link" data-view="results">Benchmarks</button>
       </nav>
 
       <div class="header-controls">
+        <button type="button" class="icon-action-btn" id="quick-search-btn" aria-label="Search book catalog" title="Search catalog (/)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+        </button>
+
         <div class="theme-switcher" role="group" aria-label="Color theme">
           <button type="button" class="theme-btn is-active" data-theme-choice="light" aria-pressed="true" aria-label="Light theme" title="Light theme">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
@@ -50,29 +57,29 @@
         </div>
 
         <div class="reader-menu-wrap">
-        <button class="reader-trigger" id="reader-trigger" aria-expanded="false" aria-haspopup="true">
-          <span class="reader-avatar" id="reader-avatar">S</span>
-          <span class="reader-meta">
-            <span class="reader-name" id="reader-name">Loading...</span>
-            <span class="reader-badge" id="reader-badge">Checking profile</span>
-          </span>
-          <svg class="chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="6 9 12 15 18 9"></polyline>
-          </svg>
-        </button>
+          <button class="reader-trigger" id="reader-trigger" aria-expanded="false" aria-haspopup="true">
+            <span class="reader-avatar" id="reader-avatar">L</span>
+            <span class="reader-meta">
+              <span class="reader-name" id="reader-name">Loading...</span>
+              <span class="reader-badge" id="reader-badge">Checking profile</span>
+            </span>
+            <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
 
-        <div class="reader-popover" id="reader-popover" hidden>
-          <div class="popover-section">
-            <p class="popover-heading">Switch demo reader</p>
-            <div id="demo-user-list" class="demo-list"></div>
-          </div>
-          <div class="popover-divider"></div>
-          <div class="popover-actions">
-            <button class="btn btn-secondary btn-full" id="open-register-btn">Create new reader (Cold start)</button>
-            <button class="btn btn-ghost btn-full" id="open-login-btn">Sign in with password</button>
+          <div class="reader-popover" id="reader-popover" hidden>
+            <div class="popover-section">
+              <p class="popover-heading">Switch reader profile</p>
+              <div id="demo-user-list" class="demo-list"></div>
+            </div>
+            <div class="popover-divider"></div>
+            <div class="popover-actions">
+              <button class="btn btn-secondary btn-full" id="open-register-btn">Create new reader (Cold start)</button>
+              <button class="btn btn-ghost btn-full" id="open-login-btn">Sign in with password</button>
+            </div>
           </div>
         </div>
-      </div>
       </div>
     </div>
   </header>
@@ -81,56 +88,54 @@
   <main id="main-content" class="container main-content" tabindex="-1">
     <!-- VIEW 1: FOR YOU -->
     <section id="view-for-you" class="view is-active" aria-label="Personalized recommendations">
-      <div class="hero-band">
-        <div class="hero-copy">
-          <h1 class="page-title" id="foryou-heading">Personal reading desk</h1>
-          <p class="page-lead" id="foryou-strategy">Loading your personalized AI recommendation strategy...</p>
+      <div class="hero-stage">
+        <div class="hero-left">
+          <h1 class="page-title" id="foryou-heading">Picked for you</h1>
+          <p class="page-lead" id="foryou-strategy">Loading your personalized recommendation strategy...</p>
 
-          <!-- Real 3-stage AI progression (true sequence) -->
           <ol class="stage-track" id="stage-track" aria-label="Personalization stage">
             <li class="stage-item" data-stage="cold_start">
-              <span class="stage-num">1</span>
-              <span class="stage-text">Genre profile</span>
+              <span class="stage-dot">1</span>
+              <span>Genre profile</span>
             </li>
             <li class="stage-item" data-stage="warm_up">
-              <span class="stage-num">2</span>
-              <span class="stage-text">Warm-up hybrid</span>
+              <span class="stage-dot">2</span>
+              <span>Warm-up hybrid</span>
             </li>
             <li class="stage-item" data-stage="full_hybrid">
-              <span class="stage-num">3</span>
-              <span class="stage-text">Full AI hybrid</span>
+              <span class="stage-dot">3</span>
+              <span>Full AI hybrid</span>
             </li>
           </ol>
 
-          <div class="controls-bar">
+          <div class="algo-control-wrap">
             <div class="segmented-control" id="algo-selector" role="group" aria-label="Recommendation algorithm">
               <button class="seg-btn is-active" data-algo="hybrid">Hybrid AI</button>
               <button class="seg-btn" data-algo="tf_ncf">TensorFlow NCF</button>
               <button class="seg-btn" data-algo="svd">Sklearn SVD</button>
               <button class="seg-btn" data-algo="content">Content TF-IDF</button>
-              <button class="seg-btn" data-algo="popular">Popularity</button>
+              <button class="seg-btn" data-algo="popular">Top Rated</button>
             </div>
-            <label class="inline-select">
-              <span class="sr-only">Filter by genre</span>
-              <select id="foryou-genre-filter"></select>
-            </label>
           </div>
 
           <div class="cold-start-callout" id="cold-start-callout" hidden>
             <p>
-              <strong>Cold-start mode is active.</strong> Because this reader has not rated any books yet, picks are generated from your chosen favorite genres using Content-Based TF-IDF and Bayesian quality scoring. Click stars on any book below to activate TensorFlow Neural Collaborative Filtering automatically.
+              <strong>Cold-start mode active.</strong> Your picks are tailored from your favorite genres using Content-Based TF-IDF and global popularity scoring. Rate any book below to unlock TensorFlow Neural Collaborative Filtering instantly.
             </p>
           </div>
         </div>
 
-        <!-- Signature Featured Book Display Table -->
-        <aside class="featured-pick" id="featured-pick" aria-label="Top recommendation">
-          <div class="featured-skeleton">Loading top pick...</div>
+        <!-- Signature Visual Moment: Ambient Spotlight Top Pick -->
+        <aside class="spotlight-card" id="featured-pick" aria-label="Top recommendation">
+          <div class="featured-skeleton">Loading top recommendation...</div>
         </aside>
       </div>
 
+      <!-- Horizontal Quick Genre Filter Strip -->
+      <div class="genre-chip-bar" id="foryou-genre-chips" role="group" aria-label="Filter recommendations by genre"></div>
+
       <div class="section-header">
-        <h2 class="section-title">More recommendations for your shelf</h2>
+        <h2 class="section-title">Recommended for your next read</h2>
         <span class="section-count" id="foryou-count"></span>
       </div>
       <div class="book-grid" id="foryou-grid"></div>
@@ -139,8 +144,8 @@
     <!-- VIEW 2: BROWSE CATALOG -->
     <section id="view-browse" class="view" hidden aria-label="Browse book catalog">
       <div class="view-intro">
-        <h1 class="page-title">Browse the catalog</h1>
-        <p class="page-lead">Search across 10,055 books—including modern bestsellers like Atomic Habits and The Psychology of Money. Rating books saves straight to SQLite and refines your AI recommendations immediately.</p>
+        <h1 class="page-title">Explore iconic books</h1>
+        <p class="page-lead" id="browse-lead">Search across our curated collection of globally acclaimed books and modern bestsellers. Rate titles to refine your AI recommendations in real time.</p>
       </div>
       <div class="search-toolbar">
         <div class="search-field">
@@ -148,12 +153,12 @@
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input type="search" id="browse-search-input" aria-label="Search books by title, author, or theme" placeholder="Search Atomic Habits, Rich Dad Poor Dad, Psychology of Money, Dune..." autocomplete="off" />
+          <input type="search" id="browse-search-input" aria-label="Search books by title, author, or theme" placeholder="Search Atomic Habits, Project Hail Mary, The Silent Patient, Sapiens, Dune..." autocomplete="off" />
         </div>
         <select id="browse-genre-filter" aria-label="Filter catalog by genre"></select>
       </div>
       <div class="section-header">
-        <h2 class="section-title" id="browse-status">Popular titles in the catalog</h2>
+        <h2 class="section-title" id="browse-status">Most-read books in the catalog</h2>
       </div>
       <div class="book-grid" id="browse-grid"></div>
     </section>
@@ -162,7 +167,7 @@
     <section id="view-similar" class="view" hidden aria-label="Similar books">
       <div class="view-intro">
         <h1 class="page-title">Find books like one you loved</h1>
-        <p class="page-lead">Item-to-item discovery combining Scikit-learn TF-IDF metadata similarity with learned TensorFlow neural book embeddings.</p>
+        <p class="page-lead">Item-to-item matching powered by Scikit-learn TF-IDF topic vectors blended with TensorFlow neural book embeddings.</p>
       </div>
       <div class="similar-picker">
         <div class="search-field">
@@ -170,9 +175,9 @@
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input type="search" id="similar-search-input" aria-label="Search for a seed book title or author" value="The Hunger Games" placeholder="Type a book title or author..." autocomplete="off" />
+          <input type="search" id="similar-search-input" aria-label="Search for a reference book title or author" value="Atomic Habits" placeholder="Type any book title or author..." autocomplete="off" />
         </div>
-        <select id="similar-book-select" aria-label="Choose seed book"></select>
+        <select id="similar-book-select" aria-label="Choose reference book"></select>
       </div>
 
       <div class="seed-book-panel" id="seed-book-panel"></div>
@@ -187,7 +192,7 @@
     <section id="view-explore" class="view" hidden aria-label="Explore new genres">
       <div class="view-intro">
         <h1 class="page-title">Step outside your usual genres</h1>
-        <p class="page-lead">To prevent the recommendation filter bubble, this engine sets aside genres you already read and surfaces acclaimed crossover titles bridged by shared reader taste.</p>
+        <p class="page-lead">Breaks the recommendation filter bubble by setting aside genres you already read and surfacing acclaimed crossover books bridged by shared reader taste.</p>
       </div>
 
       <div class="genre-bridge-bar" id="genre-bridge-bar"></div>
@@ -197,8 +202,8 @@
     <!-- VIEW 5: MY SHELF & PROFILE -->
     <section id="view-shelf" class="view" hidden aria-label="My shelf and preferences">
       <div class="view-intro">
-        <h1 class="page-title" id="shelf-heading">Your reading profile</h1>
-        <p class="page-lead">Manage your Cold-Start genre preferences, review rated books stored in SQLite, and keep a personal reading list.</p>
+        <h1 class="page-title" id="shelf-heading">Your reading shelf</h1>
+        <p class="page-lead">Manage your Cold-Start genre preferences, review rated books stored in SQLite, and organize your personal reading list.</p>
       </div>
 
       <div class="shelf-layout">
@@ -233,11 +238,11 @@
       </div>
     </section>
 
-    <!-- VIEW 6: EVALUATION & THESIS RESULTS -->
-    <section id="view-results" class="view" hidden aria-label="Evaluation results and thesis charts">
+    <!-- VIEW 6: BENCHMARKS & EVALUATION -->
+    <section id="view-results" class="view" hidden aria-label="Evaluation results and thesis benchmarks">
       <div class="view-intro">
-        <h1 class="page-title">Model evaluation and thesis benchmarks</h1>
-        <p class="page-lead">Offline benchmarking on the Goodbooks-10k dataset using a leak-free per-user 80/20 split, comparing five recommendation approaches across accuracy, ranking quality, coverage, and diversity.</p>
+        <h1 class="page-title">Model evaluation and benchmarks</h1>
+        <p class="page-lead">Offline benchmarking on the curated Goodbooks-10k dataset using a leak-free per-user 80/20 split, comparing five recommendation approaches alongside Top-K sensitivity and API latency.</p>
       </div>
 
       <div class="kpi-strip" id="eval-kpi-strip"></div>
@@ -311,7 +316,7 @@
       </div>
 
       <div class="section-header">
-        <h2 class="section-title">Thesis figures (click any chart to inspect full size)</h2>
+        <h2 class="section-title">Thesis figures (click any chart to zoom)</h2>
       </div>
       <div class="figures-grid" id="eval-figures-grid"></div>
     </section>
@@ -319,10 +324,20 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>Folio Book Recommendation Prototype</span>
-      <span>Graduation Thesis by Yousef Elfadaly (105838), supervised by Dr. Serhii Lupenko</span>
+      <span>Folio — AI Book Recommendation System</span>
+      <span>Computer Engineering Thesis, Opole University of Technology — Yousef Elfadaly (105838), supervised by Dr. Serhii Lupenko</span>
     </div>
   </footer>
+
+  <!-- Slide-Over Book Detail Drawer -->
+  <div class="drawer-backdrop" id="book-drawer" hidden role="dialog" aria-modal="true" aria-labelledby="drawer-book-title">
+    <div class="drawer-panel">
+      <button class="icon-close drawer-close" data-close-drawer aria-label="Close book details">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+      <div id="drawer-content"></div>
+    </div>
+  </div>
 
   <!-- Register (Cold Start) Modal -->
   <div class="modal-backdrop" id="register-modal" hidden role="dialog" aria-modal="true" aria-labelledby="register-title">
@@ -334,7 +349,7 @@
         </button>
       </div>
       <form id="register-form" class="modal-form">
-        <p class="muted-note">Pick 2 to 4 favorite genres below to experience how Folio handles brand-new users with zero rating history (Cold Start).</p>
+        <p class="muted-note">Pick 2 to 4 favorite genres below to see how Folio handles new readers with zero rating history (Cold Start).</p>
         <div class="form-row">
           <label>Username<input type="text" name="username" required minlength="3" placeholder="e.g. yousef_reads" /></label>
           <label>Display name<input type="text" name="display_name" required placeholder="e.g. Yousef" /></label>
@@ -363,8 +378,8 @@
         </button>
       </div>
       <form id="login-form" class="modal-form">
-        <p class="muted-note">Demo accounts (demo_fantasy, demo_mystery, demo_nonfiction, demo_new_user) use password <strong>demo123</strong>.</p>
-        <label>Username<input type="text" name="username" required placeholder="demo_fantasy" /></label>
+        <p class="muted-note">Demo accounts (demo_nonfiction, demo_fantasy, demo_mystery, demo_new_user) use password <strong>demo123</strong>.</p>
+        <label>Username<input type="text" name="username" required placeholder="demo_nonfiction" /></label>
         <label>Password<input type="password" name="password" required placeholder="demo123" /></label>
         <p class="form-error" id="login-error" role="alert" hidden></p>
         <div class="modal-footer">
@@ -389,6 +404,6 @@
   <!-- Quiet Toast Notification -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=3"></script>
 </body>
 </html>

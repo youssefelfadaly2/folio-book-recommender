@@ -39,10 +39,19 @@ GOODBOOKS_FILES = {
 RANDOM_SEED = 42
 
 # Active-user collaborative subset (balanced for fast CPU training & high signal)
-MIN_USER_RATINGS = 40
+CURATED_TOP_BOOKS = 1400
+MIN_USER_RATINGS = 25
 MAX_USERS_CF = 6000
 MIN_BOOK_RATINGS_CF = 15
 TEST_RATIO = 0.20
+
+# Exclude multi-book boxsets, omnibus editions, study guides, and comic strips from catalog
+EXCLUDED_TITLE_SUBSTRINGS = (
+    "box set", "boxed set", "boxset", "#1-", "#1–", "omnibus",
+    "complete series", "complete works", "complete collection",
+    "trilogy", "calvin and hobbes", "coloring book", "study guide",
+    "sparknotes", "collected poems", "anthology", "vol. ", "volume ",
+)
 
 # Content-Based (Scikit-learn TF-IDF)
 TFIDF_MAX_FEATURES = 8000

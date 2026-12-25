@@ -250,7 +250,7 @@ def generate_evaluation_charts(results: dict) -> None:
     sns.set_theme(style="whitegrid")
     models = list(results["models"].keys())
     short_labels = ["Popularity\nBaseline", "Content-Based\n(TF-IDF)", "Collaborative\n(Sklearn SVD)", "Neural CF\n(TensorFlow)", "Hybrid AI\nSystem"]
-    palette = ["#94A3B8", "#3B82F6", "#0D9488", "#1E3A5F", "#C59B27"]
+    palette = ["#94A3B8", "#0EA5E9", "#10B981", "#0F172A", "#2563EB"]
 
     # ------------------------------------------------------------------
     # Figure 2: TensorFlow NCF Training & Validation Curve
@@ -258,10 +258,10 @@ def generate_evaluation_charts(results: dict) -> None:
     hist = results.get("tf_training_history", {})
     if hist and "rmse" in hist and "val_rmse" in hist:
         epochs = range(1, len(hist["rmse"]) + 1)
-        fig, ax = plt.subplots(figsize=(8, 4.5), dpi=150)
-        ax.plot(epochs, hist["rmse"], marker="o", linewidth=2.2, color="#1E3A5F", label="Training RMSE")
-        ax.plot(epochs, hist["val_rmse"], marker="s", linewidth=2.2, color="#C59B27", label="Validation RMSE")
-        ax.set_title("TensorFlow Neural Collaborative Filtering — Learning Curve", fontsize=13, fontweight="bold", color="#1E3A5F")
+        fig, ax = plt.subplots(figsize=(8, 4.5), dpi=180)
+        ax.plot(epochs, hist["rmse"], marker="o", linewidth=2.3, color="#0F172A", label="Training RMSE")
+        ax.plot(epochs, hist["val_rmse"], marker="s", linewidth=2.3, color="#2563EB", label="Validation RMSE")
+        ax.set_title("TensorFlow Neural Collaborative Filtering — Learning Curve", fontsize=13, fontweight="bold", color="#0F172A")
         ax.set_xlabel("Training Epoch", fontsize=11)
         ax.set_ylabel("Root Mean Squared Error (RMSE)", fontsize=11)
         ax.set_xticks(list(epochs))
@@ -276,16 +276,16 @@ def generate_evaluation_charts(results: dict) -> None:
     rmses = [results["models"][m]["rmse"] for m in models]
     maes = [results["models"][m]["mae"] for m in models]
 
-    fig, axes = plt.subplots(1, 2, figsize=(13, 4.8), dpi=150)
-    b1 = axes[0].bar(short_labels, rmses, color=palette, edgecolor="#1E293B")
-    axes[0].set_title("Rating Prediction Error — RMSE (Lower is Better)", fontsize=12, fontweight="bold", color="#1E3A5F")
+    fig, axes = plt.subplots(1, 2, figsize=(13, 4.8), dpi=180)
+    b1 = axes[0].bar(short_labels, rmses, color=palette, edgecolor="#0F172A", linewidth=0.8)
+    axes[0].set_title("Rating Prediction Error — RMSE (Lower is Better)", fontsize=12, fontweight="bold", color="#0F172A")
     axes[0].set_ylabel("RMSE", fontsize=11)
     axes[0].set_ylim(0, max(rmses) * 1.18)
     for bar, val in zip(b1, rmses):
         axes[0].text(bar.get_x() + bar.get_width() / 2, val + 0.015, f"{val:.4f}", ha="center", va="bottom", fontsize=9.5, fontweight="bold")
 
-    b2 = axes[1].bar(short_labels, maes, color=palette, edgecolor="#1E293B")
-    axes[1].set_title("Rating Prediction Error — MAE (Lower is Better)", fontsize=12, fontweight="bold", color="#1E3A5F")
+    b2 = axes[1].bar(short_labels, maes, color=palette, edgecolor="#0F172A", linewidth=0.8)
+    axes[1].set_title("Rating Prediction Error — MAE (Lower is Better)", fontsize=12, fontweight="bold", color="#0F172A")
     axes[1].set_ylabel("MAE", fontsize=11)
     axes[1].set_ylim(0, max(maes) * 1.18)
     for bar, val in zip(b2, maes):
@@ -304,12 +304,12 @@ def generate_evaluation_charts(results: dict) -> None:
     r10 = [results["models"][m]["recall_at_10"] for m in models]
     n10 = [results["models"][m]["ndcg_at_10"] for m in models]
 
-    fig, ax = plt.subplots(figsize=(11, 5), dpi=150)
-    rects1 = ax.bar(x - width, p10, width, label="Precision@10", color="#1E3A5F", edgecolor="#0F172A")
-    rects2 = ax.bar(x, r10, width, label="Recall@10", color="#0D9488", edgecolor="#0F172A")
-    rects3 = ax.bar(x + width, n10, width, label="NDCG@10", color="#C59B27", edgecolor="#0F172A")
+    fig, ax = plt.subplots(figsize=(11, 5), dpi=180)
+    rects1 = ax.bar(x - width, p10, width, label="Precision@10", color="#0F172A", edgecolor="#0F172A", linewidth=0.7)
+    rects2 = ax.bar(x, r10, width, label="Recall@10", color="#0EA5E9", edgecolor="#0F172A", linewidth=0.7)
+    rects3 = ax.bar(x + width, n10, width, label="NDCG@10", color="#2563EB", edgecolor="#0F172A", linewidth=0.7)
 
-    ax.set_title("Top-10 Recommendation Ranking Quality (Higher is Better)", fontsize=13, fontweight="bold", color="#1E3A5F")
+    ax.set_title("Top-10 Recommendation Ranking Quality (Higher is Better)", fontsize=13, fontweight="bold", color="#0F172A")
     ax.set_xticks(x)
     ax.set_xticklabels(short_labels, fontsize=10)
     ax.set_ylabel("Score", fontsize=11)
@@ -319,7 +319,7 @@ def generate_evaluation_charts(results: dict) -> None:
     for rects in (rects1, rects2, rects3):
         for rect in rects:
             h = rect.get_height()
-            ax.text(rect.get_x() + rect.get_width() / 2, h + 0.012, f"{h:.3f}", ha="center", va="bottom", fontsize=8)
+            ax.text(rect.get_x() + rect.get_width() / 2, h + 0.012, f"{h:.3f}", ha="center", va="bottom", fontsize=8, fontweight="bold")
 
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / "04_ranking_metrics_comparison.png", bbox_inches="tight")
@@ -331,16 +331,16 @@ def generate_evaluation_charts(results: dict) -> None:
     cov = [results["models"][m]["catalog_coverage_pct"] for m in models]
     div = [results["models"][m]["avg_unique_genres_top10"] for m in models]
 
-    fig, axes = plt.subplots(1, 2, figsize=(13, 4.8), dpi=150)
-    b3 = axes[0].bar(short_labels, cov, color=palette, edgecolor="#1E293B")
-    axes[0].set_title("Catalog Coverage (% of Books Recommended)", fontsize=12, fontweight="bold", color="#1E3A5F")
+    fig, axes = plt.subplots(1, 2, figsize=(13, 4.8), dpi=180)
+    b3 = axes[0].bar(short_labels, cov, color=palette, edgecolor="#0F172A", linewidth=0.8)
+    axes[0].set_title("Catalog Coverage (% of Books Recommended)", fontsize=12, fontweight="bold", color="#0F172A")
     axes[0].set_ylabel("Coverage (%)", fontsize=11)
     axes[0].set_ylim(0, max(cov) * 1.18 + 2)
     for bar, val in zip(b3, cov):
-        axes[0].text(bar.get_x() + bar.get_width() / 2, val + 0.5, f"{val:.1f}%", ha="center", va="bottom", fontsize=9.5, fontweight="bold")
+        axes[0].text(bar.get_x() + bar.get_width() / 2, val + 0.6, f"{val:.1f}%", ha="center", va="bottom", fontsize=9.5, fontweight="bold")
 
-    b4 = axes[1].bar(short_labels, div, color=palette, edgecolor="#1E293B")
-    axes[1].set_title("Average Unique Genres per Top-10 List", fontsize=12, fontweight="bold", color="#1E3A5F")
+    b4 = axes[1].bar(short_labels, div, color=palette, edgecolor="#0F172A", linewidth=0.8)
+    axes[1].set_title("Average Unique Genres per Top-10 List", fontsize=12, fontweight="bold", color="#0F172A")
     axes[1].set_ylabel("Unique Genres", fontsize=11)
     axes[1].set_ylim(0, max(div) * 1.25 + 0.5)
     for bar, val in zip(b4, div):
