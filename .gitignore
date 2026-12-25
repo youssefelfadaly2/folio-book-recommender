@@ -16,5 +16,6 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Personal defense study notes (kept local)
+# Personal defense study notes & local session secret (never committed)
 STUDY_GUIDE.md
+.session_secret

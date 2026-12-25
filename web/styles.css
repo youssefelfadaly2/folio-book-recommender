@@ -1,34 +1,32 @@
 /* ==========================================================================
-   Folio — Modern 2026 Consumer Book Discovery Interface
-   Clean porcelain surfaces, crisp geometric typography (Plus Jakarta Sans + Inter),
-   confident cobalt accent, luminous amber star ratings, ambient spotlight hero,
-   and full WCAG 2.2 Light / Dark / High-Contrast themes.
+   Folio — Modern Consumer Book Discovery Interface
+   WCAG 2.2 contrast-checked palettes (Light / Dark / High-Contrast),
+   26px+ accessible star targets, Research Mode toggle, and mobile-first ergonomics.
    ========================================================================== */
 
 :root {
   --bg: #FAFAFC;
   --surface: #FFFFFF;
   --surface-subtle: #F1F4F9;
-  --header-bg: rgba(250, 250, 252, 0.86);
-  --border: #E5E9F2;
+  --header-bg: rgba(250, 250, 252, 0.90);
+  --border: #E2E8F0;
   --border-strong: #CBD5E1;
 
   --ink: #0F172A;
   --ink-secondary: #475569;
-  --ink-tertiary: #64748B;
+  --ink-tertiary: #526075;
 
-  --accent: #2563EB;
+  --accent: #2563EB;        /* 5.17:1 with white text (WCAG AA pass) */
   --accent-hover: #1D4ED8;
   --accent-ink: #1D4ED8;
   --accent-soft: #EFF6FF;
   --on-accent: #FFFFFF;
 
-  --star: #D97706;
-  --star-bright: #F59E0B;
-  --star-soft: #FEF3C7;
-  --star-empty: #CBD5E1;
+  --star-text: #92400E;     /* 7.0:1 on white (WCAG AAA pass for small text) */
+  --star-bright: #F59E0B;   /* Luminous gold reserved for star icons */
+  --star-empty: #64748B;    /* 4.6:1 contrasting outline on white */
 
-  --danger: #DC2626;
+  --danger: #B91C1C;
   --danger-soft: #FEF2F2;
 
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
@@ -45,39 +43,38 @@
   --radius-pill: 999px;
 }
 
-/* Dark Theme — Sleek Apple Books / Modern Obsidian */
+/* Dark Theme — Checked AA/AAA Contrast (white on #2563EB = 5.17:1) */
 [data-theme="dark"] {
   --bg: #0B0E14;
   --surface: #131822;
   --surface-subtle: #1B2332;
-  --header-bg: rgba(11, 14, 20, 0.86);
-  --border: #242E40;
-  --border-strong: #37455E;
+  --header-bg: rgba(11, 14, 20, 0.90);
+  --border: #263144;
+  --border-strong: #3B4B66;
 
   --ink: #F8FAFC;
   --ink-secondary: #CBD5E1;
   --ink-tertiary: #94A3B8;
 
-  --accent: #3B82F6;
-  --accent-hover: #2563EB;
-  --accent-ink: #60A5FA;
-  --accent-soft: rgba(59, 130, 246, 0.16);
+  --accent: #2563EB;        /* 5.17:1 with #FFFFFF text */
+  --accent-hover: #1D4ED8;
+  --accent-ink: #60A5FA;    /* 8.3:1 on #131822 */
+  --accent-soft: rgba(37, 99, 235, 0.22);
   --on-accent: #FFFFFF;
 
-  --star: #FBBF24;
+  --star-text: #FCD34D;
   --star-bright: #FBBF24;
-  --star-soft: rgba(251, 191, 36, 0.14);
-  --star-empty: #64748B;
+  --star-empty: #94A3B8;
 
-  --danger: #F87171;
-  --danger-soft: rgba(248, 113, 113, 0.14);
+  --danger: #FCA5A5;
+  --danger-soft: rgba(248, 113, 113, 0.16);
 
   --shadow-md: 0 18px 40px -16px rgba(0, 0, 0, 0.65);
   --shadow-cover: 0 16px 32px -10px rgba(0, 0, 0, 0.72);
   --shadow-cover-hover: 0 24px 40px -10px rgba(0, 0, 0, 0.85);
 }
 
-/* High-Contrast Theme — WCAG 2.2 AAA (21:1 Contrast) */
+/* High-Contrast Theme — Pure Black / White / Vivid Yellow */
 [data-theme="contrast"] {
   --bg: #000000;
   --surface: #0A0A0A;
@@ -88,7 +85,7 @@
 
   --ink: #FFFFFF;
   --ink-secondary: #F0F0F0;
-  --ink-tertiary: #D8D8D8;
+  --ink-tertiary: #E0E0E0;
 
   --accent: #FFE600;
   --accent-hover: #FFF04D;
@@ -96,12 +93,11 @@
   --accent-soft: #241F00;
   --on-accent: #000000;
 
-  --star: #FFE600;
+  --star-text: #FFE600;
   --star-bright: #FFE600;
-  --star-soft: #241F00;
-  --star-empty: #767676;
+  --star-empty: #D4D4D4;
 
-  --danger: #FF7B7B;
+  --danger: #FF8A8A;
   --danger-soft: #2B0000;
 
   --shadow-sm: none;
@@ -110,7 +106,6 @@
   --shadow-cover-hover: 0 0 0 2px #FFE600;
 }
 
-/* Skip to main content (keyboard accessibility) */
 .skip-link {
   position: absolute;
   left: -9999px;
@@ -146,6 +141,10 @@ body {
   font-size: 0.9375rem;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 .sr-only {
@@ -216,11 +215,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   border-radius: 10px;
   background: var(--accent);
   color: var(--on-accent);
-  box-shadow: 0 4px 12px -4px rgba(37, 99, 235, 0.55);
-}
-
-[data-theme="contrast"] .brand-mark {
-  box-shadow: none;
 }
 
 .brand-name {
@@ -233,7 +227,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .primary-nav {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   overflow-x: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -248,7 +242,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   background: transparent;
   padding: 8px 14px;
   border-radius: var(--radius-pill);
-  font-size: 0.89rem;
+  font-size: 0.9rem;
   font-weight: 600;
   color: var(--ink-secondary);
   cursor: pointer;
@@ -272,14 +266,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 [data-theme="contrast"] .nav-link.is-active,
 [data-theme="contrast"] .genre-chip.is-active,
-[data-theme="contrast"] .theme-btn.is-active {
-  background: #FFE600;
-  border-color: #FFE600;
-  color: #000000;
-}
-
+[data-theme="contrast"] .theme-btn.is-active,
 [data-theme="contrast"] .seg-btn.is-active {
   background: #FFE600;
+  border-color: #FFE600;
   color: #000000;
 }
 
@@ -301,7 +291,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   background: var(--surface);
   color: var(--ink-secondary);
   cursor: pointer;
-  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
 }
 
 .icon-action-btn:hover {
@@ -343,7 +332,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   color: var(--on-accent);
 }
 
-/* Reader Profile Pill & Popover */
+/* Reader Pill, Popover & Research Switch */
 .reader-menu-wrap {
   position: relative;
 }
@@ -357,12 +346,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   cursor: pointer;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .reader-trigger:hover {
   border-color: var(--border-strong);
-  box-shadow: var(--shadow-sm);
 }
 
 .reader-avatar {
@@ -387,13 +374,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 .reader-name {
-  font-size: 0.83rem;
+  font-size: 0.84rem;
   font-weight: 600;
   color: var(--ink);
 }
 
 .reader-badge {
-  font-size: 0.71rem;
+  font-size: 0.74rem;
   color: var(--ink-tertiary);
 }
 
@@ -405,7 +392,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   position: absolute;
   right: 0;
   top: calc(100% + 10px);
-  width: 320px;
+  width: 326px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -414,9 +401,50 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   z-index: 60;
 }
 
+.research-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 6px;
+}
+
+.switch-pill {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink-secondary);
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+
+.switch-pill[aria-checked="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.switch-pill[aria-checked="true"] .switch-knob {
+  transform: translateX(18px);
+  background: var(--on-accent);
+}
+
 .popover-heading {
   margin: 0 0 10px 6px;
-  font-size: 0.78rem;
+  font-size: 0.79rem;
   font-weight: 600;
   color: var(--ink-tertiary);
 }
@@ -447,7 +475,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 .demo-option.is-current {
   background: var(--accent-soft);
-  border-color: rgba(37, 99, 235, 0.28);
+  border-color: rgba(37, 99, 235, 0.30);
 }
 
 .demo-option-name {
@@ -458,13 +486,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 .demo-option-sub {
-  font-size: 0.74rem;
+  font-size: 0.76rem;
   color: var(--ink-secondary);
   display: block;
 }
 
 .demo-stage-tag {
-  font-size: 0.72rem;
+  font-size: 0.73rem;
   font-weight: 600;
   padding: 3px 9px;
   border-radius: var(--radius-pill);
@@ -490,6 +518,22 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   gap: 6px;
 }
 
+/* Error Banner */
+.error-banner {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: var(--danger-soft);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  color: var(--danger);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
 /* --------------------------------------------------------------------------
    Buttons
    -------------------------------------------------------------------------- */
@@ -504,7 +548,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   font-weight: 600;
   border: 1px solid transparent;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
 }
 
 .btn-primary {
@@ -540,11 +583,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   width: 100%;
 }
 
+.inline-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* --------------------------------------------------------------------------
    Main Workspace & Display Typography
    -------------------------------------------------------------------------- */
 .main-content {
-  padding-top: 34px;
+  padding-top: 32px;
   padding-bottom: 80px;
 }
 
@@ -575,7 +624,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   align-items: baseline;
   justify-content: space-between;
   gap: 16px;
-  margin: 38px 0 22px 0;
+  margin: 36px 0 22px 0;
 }
 
 .section-header.compact {
@@ -592,14 +641,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 .section-count {
-  font-size: 0.84rem;
+  font-size: 0.86rem;
   font-weight: 500;
   color: var(--ink-tertiary);
 }
 
 .muted-note {
   color: var(--ink-secondary);
-  font-size: 0.87rem;
+  font-size: 0.88rem;
   margin: 0 0 14px 0;
   max-width: 60ch;
 }
@@ -609,10 +658,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
    -------------------------------------------------------------------------- */
 .hero-stage {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(360px, 1.15fr);
+  grid-template-columns: minmax(0, 1.0fr) minmax(360px, 1.2fr);
   gap: 36px;
   align-items: center;
-  padding-bottom: 28px;
+  padding-bottom: 26px;
+}
+
+.reader-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
 }
 
 .stage-track {
@@ -620,7 +676,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   display: inline-flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 20px 0 18px 0;
+  margin: 18px 0 16px 0;
   padding: 0;
 }
 
@@ -632,7 +688,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
   background: var(--surface);
-  font-size: 0.79rem;
+  font-size: 0.81rem;
   font-weight: 500;
   color: var(--ink-tertiary);
 }
@@ -643,7 +699,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   border-radius: 50%;
   background: var(--surface-subtle);
   color: var(--ink-secondary);
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -672,10 +728,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   color: var(--on-accent);
 }
 
-.algo-control-wrap {
-  margin-top: 4px;
-}
-
 .segmented-control {
   display: inline-flex;
   flex-wrap: wrap;
@@ -689,7 +741,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .seg-btn {
   border: none;
   background: transparent;
-  padding: 7px 13px;
+  padding: 7px 12px;
   border-radius: 8px;
   font-size: 0.82rem;
   font-weight: 600;
@@ -711,9 +763,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   margin-top: 16px;
   padding: 13px 16px;
   background: var(--accent-soft);
-  border: 1px solid rgba(37, 99, 235, 0.22);
+  border: 1px solid rgba(37, 99, 235, 0.24);
   border-radius: var(--radius-md);
-  font-size: 0.86rem;
+  font-size: 0.87rem;
   color: var(--ink);
   max-width: 56ch;
 }
@@ -722,7 +774,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   margin: 0;
 }
 
-/* Signature Ambient Spotlight Card (Apple Books aesthetic) */
+/* Signature Ambient Spotlight Card */
 .spotlight-card {
   position: relative;
   overflow: hidden;
@@ -739,7 +791,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   background-size: cover;
   background-position: center;
   filter: blur(56px) saturate(1.45);
-  opacity: 0.14;
+  opacity: 0.13;
   pointer-events: none;
   z-index: 0;
 }
@@ -756,8 +808,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: 164px minmax(0, 1fr);
-  gap: 26px;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 24px;
   align-items: center;
 }
 
@@ -785,24 +837,28 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   border-radius: var(--radius-pill);
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 0.76rem;
+  font-size: 0.77rem;
   font-weight: 700;
 }
 
 .spotlight-tag {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--ink-secondary);
 }
 
 .spotlight-title {
   font-family: var(--font-display);
-  font-size: 1.48rem;
+  font-size: 1.42rem;
   font-weight: 800;
   letter-spacing: -0.025em;
-  line-height: 1.2;
+  line-height: 1.22;
   margin: 0 0 6px 0;
   color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .spotlight-title-btn {
@@ -834,7 +890,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 .spotlight-reason {
-  font-size: 0.85rem;
+  font-size: 0.86rem;
   color: var(--ink-secondary);
   background: var(--bg);
   border: 1px solid var(--border);
@@ -854,6 +910,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 /* Horizontal Quick Genre Chip Bar */
 .genre-chip-bar {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
   overflow-x: auto;
@@ -861,6 +918,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   border-top: 1px solid var(--border);
   scrollbar-width: none;
   -ms-overflow-style: none;
+}
+
+.genre-chip-bar.is-expanded {
+  flex-wrap: wrap;
+  overflow-x: visible;
 }
 
 .genre-chip-bar::-webkit-scrollbar {
@@ -874,7 +936,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   color: var(--ink-secondary);
   padding: 7px 14px;
   border-radius: var(--radius-pill);
-  font-size: 0.82rem;
+  font-size: 0.83rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -894,12 +956,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   background: var(--accent);
   border-color: var(--accent);
   color: #FFFFFF;
-}
-
-[data-theme="contrast"] .genre-chip.is-active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
 }
 
 /* --------------------------------------------------------------------------
@@ -946,28 +1002,29 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   box-shadow: var(--shadow-cover-hover);
 }
 
-.book-cover-frame img {
+/* Cloth typographic base stays visible behind img while loading or offline */
+.cover-img-layer {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
 
-/* Floating frosted-glass match pill over top-right of cover */
 .book-match-tag {
   position: absolute;
   top: 10px;
   right: 10px;
   z-index: 2;
-  background: rgba(15, 23, 42, 0.78);
+  background: rgba(15, 23, 42, 0.84);
   color: #FFFFFF;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   padding: 4px 9px;
   border-radius: var(--radius-pill);
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   font-weight: 700;
-  letter-spacing: -0.01em;
 }
 
 [data-theme="contrast"] .book-match-tag {
@@ -977,7 +1034,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   backdrop-filter: none;
 }
 
-/* Modern typographic fallback cover if external cover fails */
 .cloth-cover {
   width: 100%;
   height: 100%;
@@ -991,9 +1047,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 .cloth-genre {
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  opacity: 0.8;
+  opacity: 0.85;
 }
 
 .cloth-title {
@@ -1008,8 +1064,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 .cloth-author {
-  font-size: 0.74rem;
-  opacity: 0.82;
+  font-size: 0.76rem;
+  opacity: 0.86;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1025,7 +1081,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 .book-title {
   font-family: var(--font-display);
-  font-size: 0.95rem;
+  font-size: 0.96rem;
   font-weight: 700;
   letter-spacing: -0.015em;
   line-height: 1.3;
@@ -1042,7 +1098,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 .book-author {
-  font-size: 0.81rem;
+  font-size: 0.83rem;
   color: var(--ink-secondary);
   margin: 0 0 8px 0;
   white-space: nowrap;
@@ -1059,7 +1115,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 .genre-tag {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--ink-secondary);
   background: var(--surface-subtle);
@@ -1074,39 +1130,59 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .rating-pill {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font-size: 0.76rem;
+  gap: 4px;
+  font-size: 0.8rem;
   font-weight: 700;
-  color: var(--star);
+  color: var(--star-text);
   font-variant-numeric: tabular-nums;
+}
+
+.rating-pill svg {
+  color: var(--star-bright);
 }
 
 .book-actions {
   margin-top: auto;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  flex-direction: column;
+  gap: 8px;
   padding-top: 9px;
   border-top: 1px solid var(--border);
 }
 
-/* Interactive 5-Star Rating Control */
+.book-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Accessible 26px+ 5-Star Rating Control (contrasting empty outlines + solid selected stars) */
 .star-rater {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
+  gap: 2px;
 }
 
 .star-btn {
   border: none;
   background: transparent;
-  padding: 2px;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 3px;
+  border-radius: 6px;
   cursor: pointer;
   color: var(--star-empty);
   line-height: 1;
   display: inline-flex;
-  transition: color 100ms ease, transform 100ms ease;
+  align-items: center;
+  justify-content: center;
+}
+
+.star-btn svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
 }
 
 .star-btn.is-filled,
@@ -1114,23 +1190,35 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   color: var(--star-bright);
 }
 
+.star-btn.is-filled svg,
+.star-btn.is-hovered svg {
+  fill: currentColor;
+  stroke: var(--star-text);
+  stroke-width: 1.2;
+}
+
 .star-btn:hover {
-  transform: scale(1.18);
+  background: var(--surface-subtle);
+}
+
+.drawer-rate-row .star-btn,
+.spotlight-actions .star-btn {
+  min-width: 34px;
+  min-height: 34px;
 }
 
 .shelf-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--ink-secondary);
-  padding: 4px 9px;
+  padding: 5px 11px;
   border-radius: var(--radius-pill);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 130ms ease, color 130ms ease, border-color 130ms ease;
 }
 
 .shelf-btn:hover {
@@ -1144,6 +1232,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   color: var(--on-accent);
 }
 
+.load-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 34px;
+}
+
 /* --------------------------------------------------------------------------
    Slide-Over Book Detail Drawer
    -------------------------------------------------------------------------- */
@@ -1151,14 +1245,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   position: fixed;
   inset: 0;
   z-index: 90;
-  background: rgba(15, 23, 42, 0.52);
+  background: rgba(15, 23, 42, 0.56);
   backdrop-filter: blur(4px);
   display: flex;
   justify-content: flex-end;
-}
-
-.drawer-backdrop[hidden] {
-  display: none;
 }
 
 .drawer-panel {
@@ -1170,11 +1260,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   background: var(--surface);
   border-left: 1px solid var(--border);
   box-shadow: -16px 0 48px rgba(15, 23, 42, 0.25);
-  animation: drawerSlideIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: drawerSlideIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes drawerSlideIn {
-  from { transform: translateX(36px); opacity: 0.4; }
+  from { transform: translateX(32px); opacity: 0.5; }
   to { transform: translateX(0); opacity: 1; }
 }
 
@@ -1202,7 +1292,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .drawer-cover-wrap {
   position: relative;
   z-index: 1;
-  width: 176px;
+  width: 172px;
   margin-bottom: 18px;
 }
 
@@ -1210,7 +1300,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   position: relative;
   z-index: 1;
   font-family: var(--font-display);
-  font-size: 1.45rem;
+  font-size: 1.42rem;
   font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.22;
@@ -1244,7 +1334,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 .drawer-section h3 {
   font-family: var(--font-display);
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   font-weight: 700;
   color: var(--ink-secondary);
   margin: 0 0 10px 0;
@@ -1252,7 +1342,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 .drawer-reason-box {
   background: var(--accent-soft);
-  border: 1px solid rgba(37, 99, 235, 0.2);
+  border: 1px solid rgba(37, 99, 235, 0.24);
   border-radius: var(--radius-md);
   padding: 13px 15px;
   font-size: 0.88rem;
@@ -1264,7 +1354,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 12px 16px;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -1289,7 +1379,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 .search-field {
   position: relative;
-  flex: 1 1 320px;
+  flex: 1 1 300px;
 }
 
 .search-icon {
@@ -1317,7 +1407,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 .search-toolbar select,
 .similar-picker select {
-  padding: 11px 34px 11px 14px;
+  padding: 11px 32px 11px 14px;
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -1344,7 +1434,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 .seed-tags {
-  font-size: 0.83rem;
+  font-size: 0.84rem;
   color: var(--ink-secondary);
   margin: 10px 0 0 0;
 }
@@ -1369,7 +1459,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 .bridge-label {
-  font-size: 0.82rem;
+  font-size: 0.84rem;
   font-weight: 700;
   color: var(--ink-secondary);
   margin: 0 0 10px 0;
@@ -1386,7 +1476,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 .pill-static {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 500;
   padding: 4px 11px;
   border-radius: var(--radius-pill);
@@ -1442,7 +1532,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   color: var(--ink-secondary);
   padding: 6px 13px;
   border-radius: var(--radius-pill);
-  font-size: 0.82rem;
+  font-size: 0.83rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -1465,7 +1555,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   grid-template-columns: 165px minmax(0, 1fr) 36px;
   align-items: center;
   gap: 12px;
-  font-size: 0.84rem;
+  font-size: 0.85rem;
 }
 
 .bar-track {
@@ -1508,14 +1598,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 .history-sub {
-  font-size: 0.8rem;
+  font-size: 0.81rem;
   color: var(--ink-secondary);
 }
 
 .history-controls {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
@@ -1523,7 +1613,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   border: none;
   background: transparent;
   color: var(--ink-tertiary);
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
   padding: 5px 9px;
@@ -1565,7 +1655,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 .kpi-label {
-  font-size: 0.82rem;
+  font-size: 0.83rem;
   color: var(--ink-secondary);
 }
 
@@ -1624,10 +1714,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   padding: 10px 8px;
 }
 
-.research-grid[hidden] {
-  display: none;
-}
-
 .figures-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1678,7 +1764,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 .figure-meta p {
   margin: 0;
-  font-size: 0.84rem;
+  font-size: 0.85rem;
   color: var(--ink-secondary);
   max-width: 72ch;
 }
@@ -1696,10 +1782,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   align-items: center;
   justify-content: center;
   padding: 20px;
-}
-
-.modal-backdrop[hidden] {
-  display: none;
 }
 
 .modal-dialog {
@@ -1735,8 +1817,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .icon-close {
   border: none;
   background: transparent;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -1767,7 +1849,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 0.85rem;
+  font-size: 0.86rem;
   font-weight: 600;
   color: var(--ink);
 }
@@ -1783,7 +1865,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 .form-error {
   margin: 0;
-  font-size: 0.84rem;
+  font-size: 0.85rem;
   font-weight: 500;
   color: var(--danger);
 }
@@ -1843,7 +1925,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .site-footer {
   border-top: 1px solid var(--border);
   padding: 24px 0;
-  font-size: 0.82rem;
+  font-size: 0.84rem;
   color: var(--ink-tertiary);
 }
 
@@ -1864,7 +1946,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 /* --------------------------------------------------------------------------
-   Responsive Breakpoints & Reduced Motion
+   Responsive Breakpoints (Mobile puts Spotlight Book Above the Fold!)
    -------------------------------------------------------------------------- */
 @media (max-width: 1120px) {
   .book-grid {
@@ -1872,7 +1954,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   }
   .hero-stage {
     grid-template-columns: 1fr;
-    gap: 24px;
+    gap: 22px;
   }
 }
 
@@ -1895,9 +1977,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .container {
     padding: 0 16px;
   }
+  .main-content {
+    padding-top: 18px;
+  }
   .header-inner {
     flex-wrap: wrap;
-    padding: 10px 0;
+    padding: 8px 0;
     gap: 8px;
   }
   .brand-name {
@@ -1915,22 +2000,31 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
     width: 100%;
     padding-bottom: 2px;
   }
+  .nav-link {
+    padding: 7px 12px;
+    font-size: 0.86rem;
+  }
+  .spotlight-card {
+    padding: 18px;
+  }
+  /* Compact side-by-side cover + title on mobile so the book & Save appear above the fold */
+  .spotlight-layout {
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .spotlight-title {
+    font-size: 1.12rem;
+  }
+  .spotlight-reason {
+    display: none;
+  }
   .book-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px 16px;
+    gap: 24px 14px;
   }
-  .spotlight-layout,
   .seed-layout,
-  .form-row {
-    grid-template-columns: 1fr;
-  }
-  .spotlight-cover-btn {
-    max-width: 170px;
-  }
-  .book-actions {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
+  .form-row,
   .drawer-actions {
     grid-template-columns: 1fr;
   }

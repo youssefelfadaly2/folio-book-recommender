@@ -40,13 +40,13 @@ def main() -> None:
     # Step 2: SQLite Database seeding
     print("\n[STEP 2/5] Initializing SQLite database & seeding demo profiles...")
     db = BookDatabase()
-    n_seeded = db.seed_books(books_df)
+    n_seeded = db.seed_books(books_df, prune_unreferenced=False)
     db.seed_demo_users(train_df, books_df)
     print(f"  -> Seeded {n_seeded:,} books and demo accounts in {db.db_path}")
 
-    # Step 3: Train Content-Based Filtering (Scikit-learn TF-IDF)
-    print("\n[STEP 3/5] Training Content-Based Filtering (Scikit-learn TF-IDF)...")
-    cb_model = ContentBasedRecommender().fit(books_df)
+    # Step 3: Train Content-Based Filtering (Scikit-learn TF-IDF) with train-only priors for leak-free evaluation
+    print("\n[STEP 3/5] Training Content-Based Filtering (Scikit-learn TF-IDF, train-only priors)...")
+    cb_model = ContentBasedRecommender().fit(books_df, train_priors_df=train_df)
     cb_model.save()
 
     # Step 4: Train Collaborative Filtering (Scikit-learn SVD + TensorFlow NCF)
@@ -63,7 +63,7 @@ def main() -> None:
 
     elapsed = time.time() - t0
     print("\n" + "=" * 68)
-    print(f" Pipeline complete in {elapsed:.1f} seconds! Ready to launch Streamlit.")
+    print(f" Pipeline complete in {elapsed:.1f} seconds! Launch Folio via: python web_app.py --open-browser")
     print("=" * 68)
 
 

@@ -9,6 +9,7 @@ Stores:
 """
 
 import hashlib
+import hmac
 import os
 import sqlite3
 from datetime import datetime, timezone
@@ -18,23 +19,40 @@ import pandas as pd
 
 from src.config import DB_PATH
 
+PBKDF2_ITERATIONS = 260_000
+DEMO_USERNAMES = (
+    "demo_nonfiction",
+    "demo_fantasy",
+    "demo_mystery",
+    "demo_new_user",
+)
 
-def _hash_password(password: str, salt: Optional[str] = None) -> str:
-    """Hash a password using PBKDF2-HMAC-SHA256 (Python standard library)."""
+
+def _hash_password(password: str, salt: Optional[str] = None, iterations: int = PBKDF2_ITERATIONS) -> str:
+    """Hash a password using versioned PBKDF2-HMAC-SHA256 (Python standard library)."""
     if salt is None:
         salt = os.urandom(16).hex()
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
-    return f"{salt}${dk.hex()}"
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), iterations)
+    return f"pbkdf2_sha256${iterations}${salt}${dk.hex()}"
 
 
 def _verify_password(password: str, stored_hash: str) -> bool:
-    """Verify a plaintext password against its stored salt$hash."""
-    try:
-        salt, expected_hex = stored_hash.split("$", 1)
-    except ValueError:
-        return False
-    check = _hash_password(password, salt=salt)
-    return check == stored_hash
+    """Verify a plaintext password against versioned (or legacy) PBKDF2-HMAC-SHA256 hash."""
+    parts = str(stored_hash or "").split("$")
+    if len(parts) == 4 and parts[0] == "pbkdf2_sha256":
+        try:
+            iters = int(parts[1])
+            salt = parts[2]
+        except ValueError:
+            return False
+        candidate = _hash_password(password, salt=salt, iterations=iters)
+        return hmac.compare_digest(candidate, stored_hash)
+    if len(parts) == 2:
+        # Backward-compatible verification for legacy 100k salt$hex hashes
+        salt, expected_hex = parts
+        dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
+        return hmac.compare_digest(dk.hex(), expected_hex)
+    return False
 
 
 class BookDatabase:
@@ -46,9 +64,18 @@ class BookDatabase:
         self.init_db()
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=5.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON;")
+        conn.execute("PRAGMA busy_timeout = 5000;")
         return conn
+
+    def check_integrity(self) -> tuple[int, list]:
+        """Return (foreign_keys_enabled, list_of_fk_violations)."""
+        with self._connect() as conn:
+            fk_on = int(conn.execute("PRAGMA foreign_keys;").fetchone()[0])
+            violations = [dict(r) for r in conn.execute("PRAGMA foreign_key_check;").fetchall()]
+        return fk_on, violations
 
     def init_db(self) -> None:
         """Create normalized database tables and indexes if they do not exist."""
@@ -108,8 +135,11 @@ class BookDatabase:
     # ------------------------------------------------------------------
     # Seeding (Books + Demo Profiles)
     # ------------------------------------------------------------------
-    def seed_books(self, books_df: pd.DataFrame, clear_existing: bool = False) -> int:
-        """Populate or refresh the books table from books_clean.csv (using native Python types for SQLite)."""
+    def seed_books(self, books_df: pd.DataFrame, prune_unreferenced: bool = False) -> int:
+        """
+        Upsert catalog metadata using stable primary keys (book_id) without deleting parent
+        book rows that are referenced by existing user_ratings or reading_list entries.
+        """
         records = [
             (
                 int(r.book_id),
@@ -126,19 +156,44 @@ class BookDatabase:
             )
             for r in books_df.itertuples(index=False)
         ]
+        keep_ids = {rec[0] for rec in records}
         with self._connect() as conn:
-            if clear_existing:
-                conn.execute("DELETE FROM books")
             conn.executemany(
                 """
-                INSERT OR REPLACE INTO books (
+                INSERT INTO books (
                     book_id, goodreads_book_id, title, authors,
                     original_publication_year, average_rating, ratings_count,
                     primary_genre, genres, top_tags, image_url
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(book_id) DO UPDATE SET
+                    goodreads_book_id = excluded.goodreads_book_id,
+                    title = excluded.title,
+                    authors = excluded.authors,
+                    original_publication_year = excluded.original_publication_year,
+                    average_rating = excluded.average_rating,
+                    ratings_count = excluded.ratings_count,
+                    primary_genre = excluded.primary_genre,
+                    genres = excluded.genres,
+                    top_tags = excluded.top_tags,
+                    image_url = excluded.image_url
                 """,
                 records,
             )
+            if prune_unreferenced and keep_ids:
+                existing_ids = {r[0] for r in conn.execute("SELECT book_id FROM books").fetchall()}
+                stale_ids = existing_ids - keep_ids
+                for stale_id in stale_ids:
+                    referenced = conn.execute(
+                        """
+                        SELECT 1 FROM user_ratings WHERE book_id = ?
+                        UNION ALL
+                        SELECT 1 FROM reading_list WHERE book_id = ?
+                        LIMIT 1
+                        """,
+                        (stale_id, stale_id),
+                    ).fetchone()
+                    if not referenced:
+                        conn.execute("DELETE FROM books WHERE book_id = ?", (stale_id,))
         return len(records)
 
     def get_book_by_id(self, book_id: int) -> Optional[dict]:
@@ -186,52 +241,51 @@ class BookDatabase:
                 "Laila (Growth, Finance & Science)",
                 ["Psychology & Self-Help", "Business & Economics", "Science & Tech"],
                 [
-                    "sapiens", "thinking, fast and slow", "rich dad, poor dad",
-                    "the power of habit", "how to win friends", "the 7 habits",
-                    "steve jobs", "zero to one", "shoe dog", "man's search for meaning",
-                    "outliers", "freakonomics", "the lean startup", "quiet:",
-                    "mindset:", "blink:", "the tipping point", "good to great",
-                    "a short history of nearly everything", "guns, germs, and steel",
+                    ("sapiens", 5.0), ("thinking, fast and slow", 5.0), ("rich dad, poor dad", 5.0),
+                    ("the power of habit", 5.0), ("how to win friends", 5.0), ("the 7 habits", 5.0),
+                    ("steve jobs", 5.0), ("zero to one", 5.0), ("shoe dog", 5.0),
+                    ("man's search for meaning", 5.0), ("outliers", 4.0), ("freakonomics", 4.0),
+                    ("the lean startup", 4.0), ("quiet:", 4.0), ("mindset:", 4.0),
+                    ("blink:", 4.0), ("the tipping point", 4.0), ("good to great", 4.0),
+                    ("twilight", 1.0), ("fifty shades of grey", 2.0),  # explicit dislikes to test negative feedback
                 ],
                 {"Psychology & Self-Help", "Business & Economics", "Science & Tech", "Biography & Memoir"},
+                20,
             ),
             (
                 "demo_fantasy",
                 "Sarah (Modern Fiction & Sci-Fi)",
                 ["Fantasy", "Science Fiction", "Young Adult"],
                 [
-                    "harry potter and the sorcerer", "the hunger games", "dune",
-                    "the martian", "ready player one", "ender's game",
-                    "the name of the wind", "a game of thrones", "the fault in our stars",
-                    "the alchemist", "1984", "catching fire", "the hobbit",
-                    "divergent", "the lightning thief", "the maze runner",
-                    "the final empire", "the hitchhiker's guide", "the giver", "fahrenheit 451",
+                    ("harry potter and the sorcerer", 5.0), ("the hunger games", 5.0), ("dune", 5.0),
+                    ("the martian", 5.0), ("ready player one", 5.0), ("ender's game", 5.0),
+                    ("the name of the wind", 5.0), ("a game of thrones", 5.0), ("the fault in our stars", 4.0),
+                    ("the alchemist", 5.0), ("1984", 5.0), ("catching fire", 5.0), ("the hobbit", 5.0),
+                    ("divergent", 4.0), ("the lightning thief", 4.0), ("the maze runner", 4.0),
+                    ("the final empire", 5.0), ("the hitchhiker's guide", 4.0), ("the giver", 4.0), ("fahrenheit 451", 4.0),
                 ],
                 {"Fantasy", "Science Fiction", "Young Adult"},
+                20,
             ),
             (
                 "demo_mystery",
-                "Omar (Thrillers & Mystery)",
+                "Omar (Warm-Up — Thrillers & Mystery)",
                 ["Mystery & Thriller", "Historical Fiction"],
                 [
-                    "gone girl", "the da vinci code", "the girl with the dragon tattoo",
-                    "the girl on the train", "angels & demons", "and then there were none",
-                    "murder on the orient express", "the shining", "shutter island",
-                    "big little lies", "in cold blood", "the silence of the lambs",
-                    "sharp objects", "dark places", "before i go to sleep",
-                    "misery", "the godfather", "fight club", "the kite runner", "the book thief",
+                    ("gone girl", 5.0), ("the da vinci code", 5.0), ("the girl with the dragon tattoo", 4.0),
                 ],
-                {"Mystery & Thriller", "Horror"},
+                {"Mystery & Thriller"},
+                3,  # Warm-Up stage (1-4 ratings) so all 3 stages are demo-ready!
             ),
         ]
 
         with self._connect() as conn:
-            for username, display_name, fav_genres, keywords, fb_genres in curated_specs:
+            for username, display_name, fav_genres, kw_ratings, fb_genres, target_n in curated_specs:
                 row = conn.execute("SELECT user_id FROM users WHERE username = ?", (username,)).fetchone()
                 if row:
                     uid = row["user_id"]
                     conn.execute(
-                        "UPDATE users SET display_name = ?, favorite_genres = ? WHERE user_id = ?",
+                        "UPDATE users SET display_name = ?, favorite_genres = ?, dataset_user_id = NULL WHERE user_id = ?",
                         (display_name, "|".join(fav_genres), uid),
                     )
                     conn.execute("DELETE FROM user_ratings WHERE user_id = ?", (uid,))
@@ -245,14 +299,27 @@ class BookDatabase:
                     )
                     uid = cur.lastrowid
 
-                bids = _find_books_by_keywords(keywords, fb_genres, target_n=20)
-                rating_records = [
-                    (uid, bid, 5.0 if i < 12 else 4.0, now)
-                    for i, bid in enumerate(bids)
-                ]
+                rating_records = []
+                seen_bids: set[int] = set()
+                for kw, star_val in kw_ratings:
+                    kw_l = kw.lower()
+                    for bid, tl, _, _ in sorted(title_lookup, key=lambda x: -x[3]):
+                        if bid not in seen_bids and kw_l in tl:
+                            seen_bids.add(bid)
+                            rating_records.append((uid, bid, float(star_val), now))
+                            break
+                if len(rating_records) < target_n:
+                    extra_bids = _find_books_by_keywords([], fb_genres, target_n=target_n)
+                    for bid in extra_bids:
+                        if bid not in seen_bids:
+                            seen_bids.add(bid)
+                            rating_records.append((uid, bid, 4.0, now))
+                        if len(rating_records) >= target_n:
+                            break
+
                 conn.executemany(
                     "INSERT OR REPLACE INTO user_ratings (user_id, book_id, rating, updated_at) VALUES (?, ?, ?, ?)",
-                    rating_records,
+                    rating_records[:target_n],
                 )
 
             # Cold-start reader (Yousef — 0 ratings)
@@ -260,7 +327,7 @@ class BookDatabase:
             cold_genres = "Psychology & Self-Help|Business & Economics|Science & Tech|Mystery & Thriller"
             if cold_row:
                 conn.execute(
-                    "UPDATE users SET display_name = ?, favorite_genres = ? WHERE user_id = ?",
+                    "UPDATE users SET display_name = ?, favorite_genres = ?, dataset_user_id = NULL WHERE user_id = ?",
                     ("Yousef (New Reader — Cold Start)", cold_genres, cold_row["user_id"]),
                 )
                 conn.execute("DELETE FROM user_ratings WHERE user_id = ?", (cold_row["user_id"],))
@@ -358,10 +425,12 @@ class BookDatabase:
         """Register a new reader account with selected Cold-Start favorite genres."""
         username = username.strip().lower()
         display_name = display_name.strip() or username
-        if len(username) < 3:
-            return False, "Username must be at least 3 characters.", None
-        if len(password) < 4:
-            return False, "Password must be at least 4 characters.", None
+        if len(username) < 3 or len(username) > 40:
+            return False, "Username must be between 3 and 40 characters.", None
+        if username.startswith("demo_") or username in DEMO_USERNAMES:
+            return False, "Usernames starting with 'demo_' are reserved for demo profiles.", None
+        if len(password) < 8:
+            return False, "Password must be at least 8 characters.", None
 
         now = datetime.now(timezone.utc).isoformat()
         try:
@@ -398,9 +467,15 @@ class BookDatabase:
         return self._row_to_user_dict(row) if row else None
 
     def list_demo_users(self) -> list[dict]:
+        """Return ONLY the explicitly seeded demo accounts in fixed presentation order."""
+        placeholders = ",".join("?" for _ in DEMO_USERNAMES)
         with self._connect() as conn:
-            rows = conn.execute("SELECT * FROM users WHERE username LIKE 'demo_%' ORDER BY user_id").fetchall()
-        return [self._row_to_user_dict(r) for r in rows]
+            rows = conn.execute(
+                f"SELECT * FROM users WHERE username IN ({placeholders})",
+                DEMO_USERNAMES,
+            ).fetchall()
+        by_name = {r["username"]: self._row_to_user_dict(r) for r in rows}
+        return [by_name[name] for name in DEMO_USERNAMES if name in by_name]
 
     @staticmethod
     def _row_to_user_dict(row: sqlite3.Row) -> dict:
@@ -521,20 +596,46 @@ class BookDatabase:
         with self._connect() as conn:
             return pd.read_sql_query("SELECT * FROM books ORDER BY book_id", conn)
 
-    def search_books(self, query: str = "", genre: Optional[str] = None, limit: int = 30) -> pd.DataFrame:
-        sql = "SELECT * FROM books WHERE 1=1"
+    def search_books(
+        self,
+        query: str = "",
+        genre: Optional[str] = None,
+        sort: str = "popular",
+        limit: int = 24,
+        offset: int = 0,
+    ) -> tuple[pd.DataFrame, bool, int]:
+        """
+        Search catalog books with sorting and real pagination.
+        Returns (page_df, has_more, total_matches).
+        """
+        where_sql = "WHERE 1=1"
         params: list = []
         if query and query.strip():
             q = f"%{query.strip()}%"
-            sql += " AND (title LIKE ? OR authors LIKE ? OR top_tags LIKE ?)"
+            where_sql += " AND (title LIKE ? OR authors LIKE ? OR top_tags LIKE ?)"
             params.extend([q, q, q])
         if genre and genre != "All Genres":
-            sql += " AND genres LIKE ?"
+            where_sql += " AND genres LIKE ?"
             params.append(f"%{genre}%")
-        sql += " ORDER BY ratings_count DESC LIMIT ?"
-        params.append(int(limit))
+
+        order_map = {
+            "popular": "ratings_count DESC, book_id ASC",
+            "rating": "average_rating DESC, ratings_count DESC, book_id ASC",
+            "newest": "original_publication_year DESC, ratings_count DESC, book_id ASC",
+        }
+        order_clause = order_map.get(sort, order_map["popular"])
+
         with self._connect() as conn:
-            return pd.read_sql_query(sql, conn, params=params)
+            total_matches = int(
+                conn.execute(f"SELECT COUNT(*) FROM books {where_sql}", params).fetchone()[0]
+            )
+            page_sql = f"SELECT * FROM books {where_sql} ORDER BY {order_clause} LIMIT ? OFFSET ?"
+            df = pd.read_sql_query(page_sql, conn, params=params + [int(limit) + 1, int(offset)])
+
+        has_more = len(df) > int(limit)
+        if has_more:
+            df = df.iloc[: int(limit)].copy()
+        return df, has_more, total_matches
 
     def get_db_summary(self) -> dict:
         with self._connect() as conn:

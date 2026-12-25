@@ -104,19 +104,20 @@ class SVDCollaborativeRecommender:
             )
         return np.clip(preds, 1.0, 5.0)
 
-    def predict_all_for_dataset_user(self, dataset_user_id: int) -> dict[int, float]:
+    def predict_all_for_dataset_user(self, dataset_user_id: int, clip: bool = True) -> dict[int, float]:
         """Predict ratings across all CF books for a known dataset user."""
         ui = self.user_id_to_idx.get(int(dataset_user_id), -1)
         if ui < 0:
             return {}
         raw = self.global_mean + self.user_bias[ui] + self.item_bias + (self.item_factors @ self.user_factors[ui])
-        clipped = np.clip(raw, 1.0, 5.0)
-        return {int(bid): float(s) for bid, s in zip(self.idx_to_book_id, clipped)}
+        out = np.clip(raw, 1.0, 5.0) if clip else raw
+        return {int(bid): float(s) for bid, s in zip(self.idx_to_book_id, out)}
 
-    def predict_all_for_live_user(self, user_ratings: dict[int, float]) -> dict[int, float]:
+    def predict_all_for_live_user(self, user_ratings: dict[int, float], clip: bool = True) -> dict[int, float]:
         """
         Real-time online folding-in for ANY user (including newly registered SQLite users):
         Computes user bias + Ridge-regularized latent vector from their live ratings.
+        Pass clip=False for tie-free ranking and clip=True for [1, 5] display estimates.
         """
         valid = [(self.book_id_to_idx[b], float(r)) for b, r in user_ratings.items() if b in self.book_id_to_idx]
         if not valid:
@@ -136,11 +137,10 @@ class SVDCollaborativeRecommender:
         rhs = V_obs.T @ residuals.astype(np.float32)
         u_vec = np.linalg.solve(A, rhs)
 
-        # Slightly scale latent contribution when rating count is tiny so it stays smooth
         confidence = min(1.0, len(valid) / 5.0)
         raw = self.global_mean + b_u + self.item_bias + confidence * (self.item_factors @ u_vec)
-        clipped = np.clip(raw, 1.0, 5.0)
-        return {int(bid): float(s) for bid, s in zip(self.idx_to_book_id, clipped)}
+        out = np.clip(raw, 1.0, 5.0) if clip else raw
+        return {int(bid): float(s) for bid, s in zip(self.idx_to_book_id, out)}
 
     def recommend_for_user(
         self,

@@ -77,8 +77,16 @@ class ContentBasedRecommender:
             soups.append(soup)
         return soups
 
-    def fit(self, books_df: pd.DataFrame) -> "ContentBasedRecommender":
-        """Fit TF-IDF vectorizer on all catalog books and precompute Bayesian quality scores."""
+    def fit(
+        self,
+        books_df: pd.DataFrame,
+        train_priors_df: Optional[pd.DataFrame] = None,
+    ) -> "ContentBasedRecommender":
+        """
+        Fit TF-IDF vectorizer on catalog books and compute Bayesian quality priors.
+        If train_priors_df is supplied (offline evaluation), priors are computed strictly
+        from training ratings to prevent any held-out aggregate leakage.
+        """
         books_df = books_df.sort_values("book_id").reset_index(drop=True)
         self.book_ids = books_df["book_id"].astype(int).values
         self.book_id_to_idx = {int(bid): idx for idx, bid in enumerate(self.book_ids)}
@@ -92,11 +100,20 @@ class ContentBasedRecommender:
         )
         self.tfidf_matrix = self.vectorizer.fit_transform(soups)
 
-        # Bayesian weighted rating + log-popularity balance so iconic global hits rank cleanly
-        C = float(books_df["average_rating"].mean())
-        m = float(books_df["ratings_count"].quantile(0.65))
-        v = books_df["ratings_count"].astype(float).values
-        R = books_df["average_rating"].astype(float).values
+        if train_priors_df is not None and not train_priors_df.empty:
+            C = float(train_priors_df["rating"].mean())
+            agg = train_priors_df.groupby("book_id")["rating"].agg(["mean", "count"])
+            mean_map = agg["mean"].to_dict()
+            cnt_map = agg["count"].to_dict()
+            R = np.array([float(mean_map.get(int(b), C)) for b in self.book_ids], dtype=float)
+            v = np.array([float(cnt_map.get(int(b), 0.0)) for b in self.book_ids], dtype=float)
+            m = max(10.0, float(np.quantile(v[v > 0], 0.65))) if np.any(v > 0) else 10.0
+        else:
+            C = float(books_df["average_rating"].mean())
+            v = books_df["ratings_count"].astype(float).values
+            R = books_df["average_rating"].astype(float).values
+            m = float(books_df["ratings_count"].quantile(0.65))
+
         self.global_mean = C
         self.book_avg_rating = R
         wr = (v / (v + m)) * R + (m / (v + m)) * C
@@ -106,9 +123,9 @@ class ContentBasedRecommender:
         pop_norm = (log_pop - log_pop.min()) / (log_pop.max() - log_pop.min() + 1e-8)
         self.bayesian_quality = 0.58 * wr_norm + 0.42 * pop_norm
 
-        # Smooth modern recency score [0, 1] used gently during Cold-Start onboarding
+        # Recency score [0, 1] computed ONLY for books with valid positive publication years
         years = books_df["original_publication_year"].astype(float).values
-        self.recency_score = np.clip((years - 1995.0) / 30.0, 0.0, 1.0)
+        self.recency_score = np.where(years > 0, np.clip((years - 1995.0) / 30.0, 0.0, 1.0), 0.0)
 
         print(f"[ContentBased] Fitted TF-IDF matrix: shape={self.tfidf_matrix.shape}")
         return self
@@ -129,11 +146,12 @@ class ContentBasedRecommender:
         self,
         user_ratings: dict[int, float],
         favorite_genres: Optional[list[str]] = None,
+        exclude_ids: Optional[set[int]] = None,
     ) -> np.ndarray:
         """
-        Compute normalized content relevance score [0, 1] across ALL catalog books.
-        Handles both active users (weighted profile of rated books) and Cold Start users
-        (genre onboarding vector + Bayesian quality).
+        Compute normalized content relevance score [0, 1] across catalog books.
+        Normalizes cosine similarity on eligible UNSEEN books before blending quality
+        so already-rated self-matches do not compress unseen similarities.
         """
         n_books = len(self.book_ids)
         profile_vec = np.zeros((1, self.tfidf_matrix.shape[1]), dtype=np.float32)
@@ -154,16 +172,13 @@ class ContentBasedRecommender:
         # 2. Blend selected favorite genres (critical for Cold Start & low-history users)
         if favorite_genres:
             genre_query = " ".join([_clean_genre_tokens("|".join(favorite_genres))] * 3)
-            # Also include raw genre words so tags align naturally
             genre_query += " " + " ".join(favorite_genres)
             g_vec = self.vectorizer.transform([genre_query]).toarray().astype(np.float32)
-            # Stronger weight when user has 0 or few ratings
             genre_weight = 2.0 if len(valid_rated) == 0 else max(0.35, 1.5 / (1 + len(valid_rated)))
             profile_vec += genre_weight * g_vec
             has_signal = True
 
         if not has_signal:
-            # Ultimate fallback: Bayesian popularity quality
             return self.bayesian_quality.copy()
 
         norm = np.linalg.norm(profile_vec)
@@ -171,14 +186,21 @@ class ContentBasedRecommender:
             return self.bayesian_quality.copy()
 
         sims = cosine_similarity(profile_vec, self.tfidf_matrix).ravel()
-        # Normalize cosine similarity to [0, 1]
-        s_min, s_max = float(sims.min()), float(sims.max())
-        sims_norm = (sims - s_min) / (s_max - s_min + 1e-8)
 
-        # Blend topical similarity + Bayesian/popularity quality (plus gentle recency for Cold Start)
+        # Scale cosine similarity strictly on eligible unseen candidates
+        excluded = set(user_ratings.keys()) | (exclude_ids or set())
+        elig_mask = np.array([int(b) not in excluded for b in self.book_ids], dtype=bool)
+        if elig_mask.any():
+            s_min = float(sims[elig_mask].min())
+            s_max = float(sims[elig_mask].max())
+        else:
+            s_min, s_max = float(sims.min()), float(sims.max())
+        sims_norm = np.clip((sims - s_min) / (s_max - s_min + 1e-8), 0.0, 1.0)
+
+        # Blend topical similarity + Bayesian/popularity quality (gentle recency only on Cold Start)
         if len(valid_rated) == 0:
             recency = getattr(self, "recency_score", np.zeros(n_books, dtype=float))
-            final_scores = 0.58 * sims_norm + 0.26 * self.bayesian_quality + 0.16 * recency
+            final_scores = 0.62 * sims_norm + 0.30 * self.bayesian_quality + 0.08 * recency
         else:
             final_scores = 0.80 * sims_norm + 0.20 * self.bayesian_quality
         return final_scores
@@ -253,12 +275,10 @@ class ContentBasedRecommender:
         return preds
 
     def explain_match(self, user_ratings: dict[int, float], target_book_id: int) -> Optional[int]:
-        """Return the highest-rated book in the user's history that is most similar to target_book_id."""
+        """Return the liked (>= 3.5 stars) book in user history most similar to target_book_id."""
         if target_book_id not in self.book_id_to_idx:
             return None
-        liked = [bid for bid, r in user_ratings.items() if r >= 4.0 and bid in self.book_id_to_idx]
-        if not liked:
-            liked = [bid for bid in user_ratings.keys() if bid in self.book_id_to_idx]
+        liked = [bid for bid, r in user_ratings.items() if float(r) >= 3.5 and bid in self.book_id_to_idx]
         if not liked:
             return None
 

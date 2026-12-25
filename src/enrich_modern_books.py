@@ -798,17 +798,20 @@ def enrich_catalog() -> int:
     enriched_df = pd.concat([base_df, pd.DataFrame(new_rows)], ignore_index=True)
     enriched_df.to_csv(books_path, index=False)
 
-    # Refresh SQLite database cleanly with ONLY the curated iconic + modern books
+    # Refresh SQLite database safely (upserts + prunes unreferenced stale rows, preserves real shelves)
     db = BookDatabase()
-    total_seeded = db.seed_books(enriched_df, clear_existing=True)
+    total_seeded = db.seed_books(enriched_df, prune_unreferenced=True)
     db.reset_demo_users_with_curated_profiles(enriched_df)
 
-    # Update dataset_stats.json with enriched catalog count
+    # Update dataset_stats.json with honest enriched catalog counts & actual year span
+    added_years = [int(r["original_publication_year"]) for r in new_rows]
     stats_path = REPORTS_DIR / "dataset_stats.json"
     if stats_path.exists():
         with open(stats_path, "r", encoding="utf-8") as f:
             stats = json.load(f)
         stats["modern_bestsellers_added"] = int(len(new_rows))
+        stats["modern_year_min"] = int(min(added_years)) if added_years else 0
+        stats["modern_year_max"] = int(max(added_years)) if added_years else 0
         stats["enriched_catalog_books_count"] = int(len(enriched_df))
         with open(stats_path, "w", encoding="utf-8") as f:
             json.dump(stats, f, indent=2)
@@ -817,7 +820,8 @@ def enrich_catalog() -> int:
     cb_model = ContentBasedRecommender().fit(enriched_df)
     cb_model.save(MODELS_DIR / "content_based.joblib")
 
-    print(f"Added {len(new_rows)} modern global bestsellers (2014-2025). Total curated catalog: {total_seeded:,} iconic books.")
+    year_span = f"{min(added_years)}-{max(added_years)}" if added_years else "N/A"
+    print(f"Added {len(new_rows)} curated contemporary bestsellers ({year_span}). Total curated catalog: {total_seeded:,} books.")
     print("Refreshed SQLite demo personas and Content-Based TF-IDF model!")
     return len(new_rows)
 

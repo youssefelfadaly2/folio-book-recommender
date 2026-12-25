@@ -1,8 +1,11 @@
 {
   "raw_books_count": 10000,
+  "after_language_title_filter": 9334,
   "raw_ratings_count": 5976479,
   "raw_users_count": 53424,
   "catalog_books_count": 1400,
+  "unknown_year_books": 2,
+  "historical_bce_books": 8,
   "cf_ratings_count": 660935,
   "cf_users_count": 6000,
   "cf_books_count": 1385,
@@ -12,5 +15,7 @@
   "mean_rating": 3.864,
   "std_rating": 1.025,
   "modern_bestsellers_added": 97,
+  "modern_year_min": 1998,
+  "modern_year_max": 2024,
   "enriched_catalog_books_count": 1497
 }

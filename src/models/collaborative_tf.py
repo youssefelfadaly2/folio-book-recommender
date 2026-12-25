@@ -141,18 +141,23 @@ class NeuralCollaborativeRecommender:
         i_idx = train_df["book_id"].map(self.book_id_to_idx).values.astype(np.int32)
         ratings = train_df["rating"].values.astype(np.float32)
 
-        self.global_mean = float(ratings.mean())
-        y_centered = ratings - self.global_mean
-
-        # Shuffle before validation split so validation covers all users/books uniformly
+        # Split 90% train / 10% validation FIRST before computing global_mean (strict validation isolation)
         rng = np.random.default_rng(RANDOM_SEED)
         perm = rng.permutation(len(ratings))
-        u_idx, i_idx, y_centered = u_idx[perm], i_idx[perm], y_centered[perm]
+        u_idx, i_idx, ratings = u_idx[perm], i_idx[perm], ratings[perm]
+
+        split_idx = int(len(ratings) * 0.90)
+        u_tr, i_tr, r_tr = u_idx[:split_idx], i_idx[:split_idx], ratings[:split_idx]
+        u_val, i_val, r_val = u_idx[split_idx:], i_idx[split_idx:], ratings[split_idx:]
+
+        self.global_mean = float(r_tr.mean())
+        y_tr = r_tr - self.global_mean
+        y_val = r_val - self.global_mean
 
         self.model = self._build_model(len(users), len(books))
         print(
             f"[TensorFlow-NCF] Training Neural Collaborative Filtering "
-            f"({len(users):,} users, {len(books):,} books, {len(ratings):,} ratings)..."
+            f"({len(users):,} users, {len(books):,} books, {len(r_tr):,} train / {len(r_val):,} val ratings)..."
         )
 
         callbacks = [
@@ -172,11 +177,11 @@ class NeuralCollaborativeRecommender:
         ]
 
         hist = self.model.fit(
-            x=[u_idx, i_idx],
-            y=y_centered,
+            x=[u_tr, i_tr],
+            y=y_tr,
             batch_size=self.batch_size,
             epochs=self.epochs,
-            validation_split=0.10,
+            validation_data=([u_val, i_val], y_val),
             callbacks=callbacks,
             verbose=verbose,
         )
@@ -211,7 +216,7 @@ class NeuralCollaborativeRecommender:
 
         return preds
 
-    def predict_all_for_dataset_user(self, dataset_user_id: int) -> dict[int, float]:
+    def predict_all_for_dataset_user(self, dataset_user_id: int, clip: bool = True) -> dict[int, float]:
         """Score every CF book for a known dataset user via the trained TensorFlow model."""
         ui = self.user_id_to_idx.get(int(dataset_user_id), -1)
         if ui < 0:
@@ -219,20 +224,20 @@ class NeuralCollaborativeRecommender:
         n_books = len(self.idx_to_book_id)
         u_arr = np.full(n_books, ui, dtype=np.int32)
         b_arr = np.arange(n_books, dtype=np.int32)
-        raw = self.model.predict([u_arr, b_arr], batch_size=4096, verbose=0).ravel()
-        clipped = np.clip(raw + self.global_mean, 1.0, 5.0)
-        return {int(bid): float(s) for bid, s in zip(self.idx_to_book_id, clipped)}
+        raw = self.model.predict([u_arr, b_arr], batch_size=4096, verbose=0).ravel() + self.global_mean
+        out = np.clip(raw, 1.0, 5.0) if clip else raw
+        return {int(bid): float(s) for bid, s in zip(self.idx_to_book_id, out)}
 
-    def predict_all_for_live_user(self, user_ratings: dict[int, float]) -> dict[int, float]:
+    def predict_all_for_live_user(self, user_ratings: dict[int, float], clip: bool = True) -> dict[int, float]:
         """
         Real-time neural scoring for any live SQLite user using the learned TensorFlow
         book embedding space + learned book biases.
+        Pass clip=False for tie-free ranking and clip=True for [1, 5] display estimates.
         """
         valid = [(self.book_id_to_idx[b], float(r)) for b, r in user_ratings.items() if b in self.book_id_to_idx]
         if not valid:
             return {}
 
-        # Weighted preference vector in the learned neural book-embedding space
         emb_dim = self.book_embeddings_norm.shape[1]
         user_vec = np.zeros(emb_dim, dtype=np.float32)
         user_mean = float(np.mean([r for _, r in valid]))
@@ -246,15 +251,14 @@ class NeuralCollaborativeRecommender:
         norm = float(np.linalg.norm(user_vec))
         if norm > 1e-8:
             user_vec /= norm
-            emb_sims = self.book_embeddings_norm @ user_vec  # Cosine sim in neural space [-1, 1]
+            emb_sims = self.book_embeddings_norm @ user_vec
         else:
             emb_sims = np.zeros(len(self.idx_to_book_id), dtype=np.float32)
 
-        # Combine user baseline + learned book bias + neural embedding affinity
         user_bias_est = (user_mean - self.global_mean) * (len(valid) / (len(valid) + 5.0))
         raw = self.global_mean + user_bias_est + self.book_biases + 0.90 * emb_sims
-        clipped = np.clip(raw, 1.0, 5.0)
-        return {int(bid): float(s) for bid, s in zip(self.idx_to_book_id, clipped)}
+        out = np.clip(raw, 1.0, 5.0) if clip else raw
+        return {int(bid): float(s) for bid, s in zip(self.idx_to_book_id, out)}
 
     def recommend_for_user(
         self,

@@ -3,15 +3,18 @@ Hybrid Book Recommendation Engine + Cold-Start Handler + New Genre Explorer.
 
 Combines three complementary recommendation models:
 1. Content-Based Filtering (Scikit-learn TF-IDF + Cosine Similarity)
-2. Collaborative Filtering (Scikit-learn TruncatedSVD Matrix Factorization)
-3. Neural Collaborative Filtering (TensorFlow/Keras Embeddings + MLP)
+2. Collaborative Filtering (Scikit-learn TruncatedSVD Matrix Factorization + Online Ridge)
+3. Neural Collaborative Filtering (TensorFlow/Keras Learned Book Embeddings + Biases)
 
-Key thesis features implemented here:
-- Dynamic Cold-Start Adaptation: adjusts model weights smoothly based on how many
-  ratings the user has provided (0 ratings -> Cold Start; 1-4 -> Warm-Up; 5+ -> Full Hybrid).
-- Transparent Explanations: tells the user WHY each book was recommended.
-- New Genre Discovery (Thesis Description Item #9): recommends high-quality books
-  from genres the user has NOT yet explored using cross-genre bridges.
+Key engineering guarantees:
+- Honest CF-support counting: dynamic stage & weights check how many rated books actually
+  exist in the CF training matrix (preventing empty-CF / zero-score defects when a user
+  rates only newly added modern titles).
+- Strict estimator attribution: each algorithm returns ONLY its own predicted star rating
+  (never substituting TensorFlow predictions on the SVD screen or catalog averages as model estimates).
+- Tie-free deterministic ranking: ranks on raw unclipped scores with stable book_id tie-breaks.
+- Transparent explanations: never cites disliked (< 3.5 star) books as positive matches, and
+  uses clearly non-personal wording for the popularity baseline.
 """
 
 from typing import Optional
@@ -23,15 +26,19 @@ from src.models.collaborative_svd import SVDCollaborativeRecommender
 from src.models.collaborative_tf import NeuralCollaborativeRecommender
 
 
-def _minmax_norm(arr: np.ndarray) -> np.ndarray:
-    lo, hi = float(arr.min()), float(arr.max())
+def _norm_masked(arr: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Min-max normalize arr strictly using elements where mask is True."""
+    if not mask.any():
+        return np.zeros_like(arr, dtype=np.float32)
+    vals = arr[mask]
+    lo, hi = float(vals.min()), float(vals.max())
     if hi - lo < 1e-8:
-        return np.zeros_like(arr)
-    return (arr - lo) / (hi - lo)
+        return np.zeros_like(arr, dtype=np.float32)
+    return np.clip((arr - lo) / (hi - lo), 0.0, 1.0).astype(np.float32)
 
 
 class HybridBookRecommender:
-    """Unified recommendation service powering the Streamlit UI and thesis evaluation."""
+    """Unified recommendation service powering the Folio REST API and offline evaluation."""
 
     def __init__(
         self,
@@ -49,17 +56,47 @@ class HybridBookRecommender:
         self.svd_model = svd_model
         self.tf_model = tf_model
 
+    def count_supported_cf_ratings(self, user_ratings: dict[int, float]) -> int:
+        """Count how many rated books exist inside the collaborative training matrices."""
+        return sum(
+            1
+            for bid in user_ratings.keys()
+            if int(bid) in self.tf_model.book_id_to_idx and int(bid) in self.svd_model.book_id_to_idx
+        )
+
     @staticmethod
-    def get_dynamic_weights(n_ratings: int) -> tuple[float, float, float, str]:
+    def get_dynamic_weights(
+        n_ratings: int,
+        n_cf_ratings: Optional[int] = None,
+    ) -> tuple[float, float, float, str, str]:
         """
-        Return (w_content, w_tf_ncf, w_svd, mode_label) based on user interaction count.
-        Solves the Cold Start problem smoothly as the user interacts with the app.
+        Return (w_content, w_tf_ncf, w_svd, mode_label, stage_key).
+        Uses CF-supported ratings so modern-only histories cleanly fall back to Content-Based.
         """
+        cf_count = n_ratings if n_cf_ratings is None else n_cf_ratings
         if n_ratings == 0:
-            return 1.00, 0.00, 0.00, "Cold Start Mode (Content-Based + Selected Genres)"
-        if n_ratings < 5:
-            return 0.65, 0.20, 0.15, f"Warm-Up Hybrid Mode ({n_ratings} ratings — Content-led + CF)"
-        return 0.45, 0.35, 0.20, f"Full AI Hybrid Mode ({n_ratings} ratings — 45% Content + 35% TensorFlow NCF + 20% SVD)"
+            return (
+                1.00, 0.00, 0.00,
+                "Cold Start Mode (Content-Based + Selected Genres)",
+                "cold_start",
+            )
+        if cf_count == 0:
+            return (
+                1.00, 0.00, 0.00,
+                f"Content-Based Fallback ({n_ratings} rated titles outside CF matrix)",
+                "cold_start",
+            )
+        if cf_count < 5:
+            return (
+                0.65, 0.20, 0.15,
+                f"Warm-Up Hybrid Mode ({cf_count} CF-supported ratings — 65% Content + 20% Neural + 15% SVD)",
+                "warm_up",
+            )
+        return (
+            0.45, 0.35, 0.20,
+            f"Full AI Hybrid Mode ({cf_count} CF-supported ratings — 45% Content + 35% Neural + 20% SVD)",
+            "full_hybrid",
+        )
 
     def _map_dict_to_catalog_array(self, score_dict: dict[int, float], default_val: float) -> np.ndarray:
         arr = np.full(len(self.book_ids), default_val, dtype=np.float32)
@@ -75,9 +112,17 @@ class HybridBookRecommender:
         user_ratings: dict[int, float],
         favorite_genres: list[str],
         algorithm: str,
-        tf_pred: Optional[float] = None,
+        estimator_pred: Optional[float],
+        n_cf_ratings: int,
     ) -> str:
         info = self.book_lookup.get(book_id, {})
+        avg_r = float(info.get("average_rating", 4.0))
+        pg = str(info.get("primary_genre", "Fiction"))
+
+        # Popularity baseline is strictly non-personal
+        if algorithm == "popular":
+            return f"Top-rated catalog book in {pg} ({avg_r:.2f} community average)"
+
         book_genres = [g for g in str(info.get("genres", "")).split("|") if g]
         reasons = []
 
@@ -92,15 +137,19 @@ class HybridBookRecommender:
                 seed_title = seed_title[:33] + "..."
             reasons.append(f"Similar to \"{seed_title}\"")
 
-        if algorithm in ("hybrid", "tf_ncf") and tf_pred is not None and len(user_ratings) > 0:
-            reasons.append(f"Neural CF predicted {tf_pred:.1f}/5.0")
-        elif book_id > 10000 and len(user_ratings) > 0:
-            reasons.append("Modern bestseller matched via Content-Based Item Cold-Start")
-        elif algorithm == "svd" and len(user_ratings) > 0:
-            reasons.append("Recommended by readers with similar rating patterns")
+        if algorithm == "tf_ncf" and estimator_pred is not None and n_cf_ratings > 0:
+            reasons.append(f"Neural embedding estimate: {estimator_pred:.1f}/5.0")
+        elif algorithm == "svd" and estimator_pred is not None and n_cf_ratings > 0:
+            reasons.append(f"SVD collaborative estimate: {estimator_pred:.1f}/5.0")
+        elif algorithm == "hybrid" and estimator_pred is not None and n_cf_ratings > 0:
+            reasons.append(f"Hybrid collaborative signal ({estimator_pred:.1f}/5.0)")
+        elif n_cf_ratings == 0 and len(user_ratings) > 0:
+            reasons.append("Matched via Content-Based fallback (rated titles outside CF matrix)")
+        elif book_id not in self.tf_model.book_id_to_idx and n_cf_ratings > 0:
+            reasons.append("Matched via Content-Based Item Cold-Start fallback")
 
         if not reasons:
-            reasons.append(f"Highly rated in {info.get('primary_genre', 'Fiction')} ({info.get('average_rating', 4.0):.2f} avg)")
+            reasons.append(f"Well-rated pick in {pg} ({avg_r:.2f} community avg)")
 
         return ". ".join(reasons[:2])
 
@@ -114,55 +163,58 @@ class HybridBookRecommender:
         exclude_ids: Optional[set[int]] = None,
     ) -> tuple[pd.DataFrame, str]:
         """
-        Generate personalized recommendations using the chosen algorithm:
-        - 'hybrid': Dynamic combination of Content-Based + TensorFlow NCF + Scikit-learn SVD
+        Generate recommendations using the chosen algorithm:
+        - 'hybrid': Dynamic blend of Content-Based + Neural CF + Sklearn SVD
         - 'content': Scikit-learn TF-IDF + Cosine Similarity
-        - 'tf_ncf': TensorFlow/Keras Neural Collaborative Filtering
-        - 'svd': Scikit-learn TruncatedSVD Matrix Factorization
-        - 'popular': Bayesian Weighted Popularity Baseline
+        - 'tf_ncf': Live TensorFlow Learned Book Embeddings + Biases
+        - 'svd': Scikit-learn TruncatedSVD + Online Ridge Folding-In
+        - 'popular': Non-personalized Bayesian Quality & Popularity Baseline
         """
         favorite_genres = favorite_genres or []
         n_ratings = len(user_ratings)
+        n_cf_ratings = self.count_supported_cf_ratings(user_ratings)
         n_books = len(self.book_ids)
-
-        content_scores = self.content_model.score_all_for_user(user_ratings, favorite_genres)
-        tf_pred_dict = self.tf_model.predict_all_for_live_user(user_ratings) if n_ratings > 0 else {}
-        svd_pred_dict = self.svd_model.predict_all_for_live_user(user_ratings) if n_ratings > 0 else {}
-
-        # Item Cold-Start handling: newly added modern books not in 2017 CF training history
-        # gracefully fall back to their Content-Based relevance instead of being penalized
-        tf_in_cf = np.array([int(b) in tf_pred_dict for b in self.book_ids], dtype=bool)
-        svd_in_cf = np.array([int(b) in svd_pred_dict for b in self.book_ids], dtype=bool)
-
-        tf_arr = self._map_dict_to_catalog_array(tf_pred_dict, self.tf_model.global_mean)
-        svd_arr = self._map_dict_to_catalog_array(svd_pred_dict, self.svd_model.global_mean)
-
-        # Normalize scores strictly across UNRATED candidate items so already-rated self-matches
-        # do not compress unrated content scores relative to CF models
         excluded = set(user_ratings.keys()) | (exclude_ids or set())
+
+        # Compute content scores normalized on eligible unseen books
+        content_scores = self.content_model.score_all_for_user(
+            user_ratings, favorite_genres, exclude_ids=excluded
+        )
+
+        # Compute raw unclipped CF scores ONLY when user has CF-supported ratings
+        tf_raw_dict = self.tf_model.predict_all_for_live_user(user_ratings, clip=False) if n_cf_ratings > 0 else {}
+        svd_raw_dict = self.svd_model.predict_all_for_live_user(user_ratings, clip=False) if n_cf_ratings > 0 else {}
+
         cand_mask = np.array([int(b) not in excluded for b in self.book_ids], dtype=bool)
+        if genre_filter and genre_filter != "All Genres":
+            genre_mask = self.books_df["genres"].str.contains(genre_filter, regex=False, na=False).values
+            cand_mask = cand_mask & genre_mask
 
-        def _norm_candidates(arr: np.ndarray) -> np.ndarray:
-            if not cand_mask.any():
-                return np.zeros_like(arr, dtype=np.float32)
-            vals = arr[cand_mask]
-            lo, hi = float(vals.min()), float(vals.max())
-            if hi - lo < 1e-8:
-                return np.zeros_like(arr, dtype=np.float32)
-            return np.clip((arr - lo) / (hi - lo), 0.0, 1.0).astype(np.float32)
+        tf_in_cf = np.array([int(b) in tf_raw_dict for b in self.book_ids], dtype=bool)
+        svd_in_cf = np.array([int(b) in svd_raw_dict for b in self.book_ids], dtype=bool)
 
-        content_norm = _norm_candidates(content_scores)
-        tf_norm = _norm_candidates(tf_arr) if tf_pred_dict else np.zeros(n_books, dtype=np.float32)
-        svd_norm = _norm_candidates(svd_arr) if svd_pred_dict else np.zeros(n_books, dtype=np.float32)
+        tf_raw_arr = self._map_dict_to_catalog_array(tf_raw_dict, self.tf_model.global_mean)
+        svd_raw_arr = self._map_dict_to_catalog_array(svd_raw_dict, self.svd_model.global_mean)
 
-        if tf_pred_dict:
-            tf_norm = np.where(tf_in_cf, tf_norm, content_norm)
-        if svd_pred_dict:
-            svd_norm = np.where(svd_in_cf, svd_norm, content_norm)
+        # Normalize strictly on valid supported unseen items (excluding placeholder global means)
+        content_norm = _norm_masked(content_scores, cand_mask)
+        tf_norm = _norm_masked(tf_raw_arr, cand_mask & tf_in_cf) if tf_raw_dict else np.zeros(n_books, dtype=np.float32)
+        svd_norm = _norm_masked(svd_raw_arr, cand_mask & svd_in_cf) if svd_raw_dict else np.zeros(n_books, dtype=np.float32)
 
+        # Item Cold-Start substitution: books outside CF history use their content rank when blending
+        if tf_raw_dict:
+            tf_blended = np.where(tf_in_cf, tf_norm, content_norm)
+        else:
+            tf_blended = content_norm
+        if svd_raw_dict:
+            svd_blended = np.where(svd_in_cf, svd_norm, content_norm)
+        else:
+            svd_blended = content_norm
+
+        model_source = algorithm
         if algorithm == "popular":
             final_scores = self.content_model.bayesian_quality.copy()
-            strategy_note = "Popularity Baseline (Bayesian Weighted Average Rating)"
+            strategy_note = "Top-Rated Baseline (Non-Personalized Bayesian Quality & Popularity)"
         elif algorithm == "content":
             final_scores = content_norm.copy()
             strategy_note = (
@@ -171,52 +223,83 @@ class HybridBookRecommender:
                 else "Content-Based Filtering — Cold Start Genre Profile"
             )
         elif algorithm == "tf_ncf":
-            if n_ratings == 0:
+            if n_cf_ratings == 0:
                 final_scores = content_norm.copy()
-                strategy_note = "Cold Start Fallback: Rate at least 1 book to activate TensorFlow Neural CF"
+                model_source = "content_fallback"
+                strategy_note = (
+                    "Content-Based Fallback: Rate at least 1 core catalog book to activate Neural CF"
+                    if n_ratings > 0
+                    else "Cold Start Fallback: Rate at least 1 book to activate Neural CF"
+                )
             else:
-                final_scores = tf_norm.copy()
-                strategy_note = "Neural Collaborative Filtering (TensorFlow / Keras Embeddings)"
+                # Rank strictly on raw unclipped neural scores for supported items; put unsupported items below
+                final_scores = np.where(tf_in_cf, tf_norm, -0.5)
+                strategy_note = "Live Neural Embeddings (TensorFlow Book Embeddings + Biases)"
         elif algorithm == "svd":
-            if n_ratings == 0:
+            if n_cf_ratings == 0:
                 final_scores = content_norm.copy()
-                strategy_note = "Cold Start Fallback: Rate at least 1 book to activate Scikit-learn SVD"
+                model_source = "content_fallback"
+                strategy_note = (
+                    "Content-Based Fallback: Rate at least 1 core catalog book to activate Sklearn SVD"
+                    if n_ratings > 0
+                    else "Cold Start Fallback: Rate at least 1 book to activate Sklearn SVD"
+                )
             else:
-                final_scores = svd_norm.copy()
-                strategy_note = "Collaborative Filtering (Scikit-learn TruncatedSVD Matrix Factorization)"
+                final_scores = np.where(svd_in_cf, svd_norm, -0.5)
+                strategy_note = "Live Collaborative Filtering (Scikit-learn TruncatedSVD + Online Ridge)"
         else:
             # Hybrid (default)
-            w_cb, w_tf, w_svd, strategy_note = self.get_dynamic_weights(n_ratings)
-            final_scores = (w_cb * content_norm) + (w_tf * tf_norm) + (w_svd * svd_norm)
+            w_cb, w_tf, w_svd, strategy_note, _ = self.get_dynamic_weights(n_ratings, n_cf_ratings)
+            if n_cf_ratings == 0:
+                final_scores = content_norm.copy()
+                model_source = "content_fallback" if n_ratings > 0 else "cold_start"
+            else:
+                final_scores = (w_cb * content_norm) + (w_tf * tf_blended) + (w_svd * svd_blended)
 
-        # Apply exclusions (already-rated books & optional extra exclusions)
-        for bid in excluded:
-            pos = self.book_id_to_pos.get(bid)
-            if pos is not None:
-                final_scores[pos] = -1.0
+        # Mask out excluded / non-matching books
+        final_scores = np.where(cand_mask, final_scores, -2.0)
 
-        # Optional genre filter
-        if genre_filter and genre_filter != "All Genres":
-            mask = self.books_df["genres"].str.contains(genre_filter, regex=False, na=False).values
-            final_scores = np.where(mask, final_scores, -1.0)
+        # Use raw unclipped estimator scores as primary rank key for pure CF tabs to eliminate ties
+        if algorithm == "tf_ncf" and n_cf_ratings > 0:
+            rank_key = np.where(cand_mask & tf_in_cf, tf_raw_arr, -1e9)
+        elif algorithm == "svd" and n_cf_ratings > 0:
+            rank_key = np.where(cand_mask & svd_in_cf, svd_raw_arr, -1e9)
+        else:
+            rank_key = final_scores
 
-        valid_count = int(np.sum(final_scores >= 0))
-        k = min(top_n, valid_count)
-        if k == 0:
+        eligible_pos = np.where(rank_key > -1.0)[0]
+        if len(eligible_pos) == 0:
             return pd.DataFrame(), strategy_note
 
-        top_pos = np.argpartition(-final_scores, k - 1)[:k]
-        top_pos = top_pos[np.argsort(-final_scores[top_pos])]
+        # Deterministic sort: highest raw score first, break ties by lowest book_id
+        order = np.lexsort((self.book_ids[eligible_pos], -rank_key[eligible_pos]))
+        top_pos = eligible_pos[order[: min(top_n, len(eligible_pos))]]
 
         rows = []
         for pos in top_pos:
             bid = int(self.book_ids[pos])
             row = dict(self.book_lookup[bid])
             row["book_id"] = bid
-            row["match_score"] = round(float(np.clip(final_scores[pos], 0.0, 1.0)) * 100.0, 1)
-            tf_p = tf_pred_dict.get(bid)
-            row["predicted_rating"] = round(float(tf_p), 2) if tf_p is not None else round(float(row["average_rating"]), 2)
-            row["reason"] = self._build_explanation(bid, user_ratings, favorite_genres, algorithm, tf_p)
+            row["model_source"] = model_source
+            row["relative_score"] = round(float(np.clip(final_scores[pos], 0.0, 1.0)) * 100.0, 1)
+            row["match_score"] = row["relative_score"]
+
+            # Strict estimator attribution: return ONLY the selected estimator's clipped prediction
+            tf_est = float(np.clip(tf_raw_dict[bid], 1.0, 5.0)) if bid in tf_raw_dict else None
+            svd_est = float(np.clip(svd_raw_dict[bid], 1.0, 5.0)) if bid in svd_raw_dict else None
+            if algorithm == "svd" and n_cf_ratings > 0:
+                est_pred = svd_est
+            elif algorithm == "tf_ncf" and n_cf_ratings > 0:
+                est_pred = tf_est
+            elif algorithm == "hybrid" and n_cf_ratings > 0 and tf_est is not None and svd_est is not None:
+                est_pred = 0.64 * tf_est + 0.36 * svd_est
+            else:
+                est_pred = None
+
+            row["predicted_rating"] = round(est_pred, 2) if est_pred is not None else None
+            row["reason"] = self._build_explanation(
+                bid, user_ratings, favorite_genres, algorithm, est_pred, n_cf_ratings
+            )
             rows.append(row)
 
         return pd.DataFrame(rows), strategy_note
@@ -227,23 +310,26 @@ class HybridBookRecommender:
         if not cb_sims:
             return pd.DataFrame()
 
-        # Blend with TensorFlow book-embedding cosine similarity when available
         tf_idx = self.tf_model.book_id_to_idx.get(book_id, -1)
         tf_emb = self.tf_model.book_embeddings_norm
         results = []
 
         for cand_id, cb_sim in cb_sims:
-            score = cb_sim
+            raw_score = float(cb_sim)
             c_tf_idx = self.tf_model.book_id_to_idx.get(cand_id, -1)
             if tf_idx >= 0 and c_tf_idx >= 0:
                 neural_sim = float(np.dot(tf_emb[tf_idx], tf_emb[c_tf_idx]))
-                score = 0.65 * cb_sim + 0.35 * max(0.0, neural_sim)
+                raw_score = 0.65 * raw_score + 0.35 * max(0.0, neural_sim)
             info = dict(self.book_lookup[cand_id])
             info["book_id"] = cand_id
-            info["similarity_pct"] = round(min(99.0, max(10.0, score * 100.0)), 1)
+            info["_raw_sim"] = raw_score
+            info["similarity_pct"] = round(min(99.0, max(1.0, raw_score * 100.0)), 1)
             results.append(info)
 
-        results.sort(key=lambda x: x["similarity_pct"], reverse=True)
+        # Sort strictly by raw unrounded similarity, breaking ties by stable book_id
+        results.sort(key=lambda x: (-x["_raw_sim"], x["book_id"]))
+        for r in results:
+            r.pop("_raw_sim", None)
         return pd.DataFrame(results[:top_n])
 
     def recommend_new_genres(
@@ -253,48 +339,51 @@ class HybridBookRecommender:
         top_n: int = 8,
     ) -> tuple[pd.DataFrame, list[str]]:
         """
-        Thesis Description Item #9: Expose readers to NEW genres outside their comfort zone.
-        Finds books from unexplored genres that have strong cross-genre bridges (shared latent
-        audience via TensorFlow embeddings + overlapping themes via TF-IDF + high quality).
+        Proposal Item #9: Expose readers to NEW genres outside their comfort zone.
+        Excludes all primary genres already in user's favorite genres or rating history,
+        and caps each newly discovered genre at 2 recommendations for balanced variety.
         """
         favorite_genres = favorite_genres or []
+        n_cf_ratings = self.count_supported_cf_ratings(user_ratings)
+        excluded = set(user_ratings.keys())
 
-        # Determine genres the user already knows (favorite genres + primary genres of rated books)
         known_genres = set(favorite_genres)
         for bid in user_ratings.keys():
             if bid in self.book_lookup:
                 known_genres.add(self.book_lookup[bid]["primary_genre"])
 
-        # Base taste signal
-        content_scores = self.content_model.score_all_for_user(user_ratings, favorite_genres)
+        unexplored_mask = (
+            ~self.books_df["primary_genre"].isin(known_genres).values
+            & (self.books_df["primary_genre"].values != "General Fiction")
+            & np.array([int(b) not in excluded for b in self.book_ids], dtype=bool)
+        )
+
+        content_scores = self.content_model.score_all_for_user(
+            user_ratings, favorite_genres, exclude_ids=excluded
+        )
+        content_norm = _norm_masked(content_scores, unexplored_mask)
         quality = self.content_model.bayesian_quality
 
-        if user_ratings:
-            tf_dict = self.tf_model.predict_all_for_live_user(user_ratings)
-            tf_arr = _minmax_norm(self._map_dict_to_catalog_array(tf_dict, self.tf_model.global_mean))
-            bridge_score = 0.45 * tf_arr + 0.25 * content_scores + 0.30 * quality
+        if n_cf_ratings > 0:
+            tf_dict = self.tf_model.predict_all_for_live_user(user_ratings, clip=False)
+            tf_in_cf = np.array([int(b) in tf_dict for b in self.book_ids], dtype=bool)
+            tf_arr = self._map_dict_to_catalog_array(tf_dict, self.tf_model.global_mean)
+            tf_norm = _norm_masked(tf_arr, unexplored_mask & tf_in_cf)
+            tf_signal = np.where(tf_in_cf, tf_norm, content_norm)
+            bridge_score = 0.45 * tf_signal + 0.25 * content_norm + 0.30 * quality
         else:
-            bridge_score = 0.45 * content_scores + 0.55 * quality
+            bridge_score = 0.45 * content_norm + 0.55 * quality
 
-        # Mask out already-rated books AND books whose primary genre is already known
-        excluded = set(user_ratings.keys())
-        unexplored_mask = ~self.books_df["primary_genre"].isin(known_genres) & (
-            self.books_df["primary_genre"] != "General Fiction"
-        )
-        candidate_scores = np.where(unexplored_mask.values, bridge_score, -1.0)
-        for bid in excluded:
-            pos = self.book_id_to_pos.get(bid)
-            if pos is not None:
-                candidate_scores[pos] = -1.0
+        candidate_scores = np.where(unexplored_mask, bridge_score, -1.0)
+        eligible_pos = np.where(candidate_scores >= 0)[0]
+        if len(eligible_pos) == 0:
+            return pd.DataFrame(), []
 
-        # Enforce genre diversity: pick at most 2 books per unexplored genre
-        order = np.argsort(-candidate_scores)
+        order = np.lexsort((self.book_ids[eligible_pos], -candidate_scores[eligible_pos]))
         picked = []
         per_genre_count: dict[str, int] = {}
 
-        for pos in order:
-            if candidate_scores[pos] < 0:
-                break
+        for pos in eligible_pos[order]:
             bid = int(self.book_ids[pos])
             info = dict(self.book_lookup[bid])
             pg = info["primary_genre"]
@@ -303,7 +392,7 @@ class HybridBookRecommender:
             per_genre_count[pg] = per_genre_count.get(pg, 0) + 1
             info["book_id"] = bid
             info["bridge_score"] = round(float(np.clip(candidate_scores[pos], 0.0, 1.0)) * 100.0, 1)
-            info["reason"] = f"New genre for you ({pg}). Acclaimed crossover pick ({info['average_rating']:.2f} avg)"
+            info["reason"] = f"New genre for you ({pg}). Acclaimed crossover pick ({info['average_rating']:.2f} community avg)"
             picked.append(info)
             if len(picked) >= top_n:
                 break

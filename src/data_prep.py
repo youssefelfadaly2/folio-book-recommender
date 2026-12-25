@@ -82,12 +82,12 @@ def prepare_books_metadata() -> pd.DataFrame:
     title_lower = books["title"].str.lower()
     is_excluded = title_lower.apply(lambda t: any(sub in t for sub in EXCLUDED_TITLE_SUBSTRINGS))
     books = books[is_english & ~is_excluded].copy()
+    after_filter_count = len(books)
 
-    # Clean publication year (clamp unrealistic values and fill missing with median)
+    # Preserve genuine historical/BCE publication years (-2500..2026); mark missing/out-of-range as 0 (Unknown)
     pub_year = pd.to_numeric(books["original_publication_year"], errors="coerce")
-    pub_year = pub_year.where((pub_year >= 1400) & (pub_year <= 2026), np.nan)
-    median_year = int(pub_year.median())
-    books["original_publication_year"] = pub_year.fillna(median_year).astype(int)
+    valid_year_mask = pub_year.notna() & (pub_year >= -2500) & (pub_year <= 2026) & (pub_year != 0)
+    books["original_publication_year"] = pub_year.where(valid_year_mask, 0).astype(int)
 
     books["average_rating"] = pd.to_numeric(books["average_rating"], errors="coerce").fillna(3.8)
     books["ratings_count"] = pd.to_numeric(books["ratings_count"], errors="coerce").fillna(0).astype(int)
@@ -107,6 +107,7 @@ def prepare_books_metadata() -> pd.DataFrame:
         .head(CURATED_TOP_BOOKS)
         .copy()
     )
+    books.attrs["after_language_title_filter"] = int(after_filter_count)
 
     # Map tags to genres and clean topical tags
     print("[2/4] Mapping crowd-sourced tags to canonical genres & clean descriptors...")
@@ -172,6 +173,7 @@ def prepare_books_metadata() -> pd.DataFrame:
         "image_url",
     ]
     books_clean = books[keep_cols].drop_duplicates(subset=["book_id"]).sort_values("book_id").reset_index(drop=True)
+    books_clean.attrs["after_language_title_filter"] = books.attrs.get("after_language_title_filter", len(books_clean))
     print(f"  -> Cleaned {len(books_clean):,} books across {books_clean['primary_genre'].nunique()} primary genres.")
     return books_clean
 
@@ -236,9 +238,12 @@ def prepare_ratings_and_splits(books_clean: pd.DataFrame) -> tuple[pd.DataFrame,
 
     stats = {
         "raw_books_count": 10000,
+        "after_language_title_filter": int(books_clean.attrs.get("after_language_title_filter", len(books_clean))),
         "raw_ratings_count": int(raw_count),
         "raw_users_count": int(raw_users),
         "catalog_books_count": int(len(books_clean)),
+        "unknown_year_books": int((books_clean["original_publication_year"] == 0).sum()),
+        "historical_bce_books": int((books_clean["original_publication_year"] < 0).sum()),
         "cf_ratings_count": int(len(cf_ratings)),
         "cf_users_count": int(n_users),
         "cf_books_count": int(n_books),
