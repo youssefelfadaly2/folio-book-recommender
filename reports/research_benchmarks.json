@@ -1,0 +1,178 @@
+{
+  "protocol": {
+    "k_values": [
+      3,
+      5,
+      10,
+      20
+    ],
+    "ranking_users_sampled": 400,
+    "latency_runs_per_endpoint": 25
+  },
+  "topk_sensitivity": {
+    "hybrid": [
+      {
+        "k": 3,
+        "precision": 0.77,
+        "recall": 0.1161,
+        "ndcg": 0.7817,
+        "coverage_pct": 8.73,
+        "avg_genres": 1.8
+      },
+      {
+        "k": 5,
+        "precision": 0.724,
+        "recall": 0.18,
+        "ndcg": 0.7468,
+        "coverage_pct": 13.46,
+        "avg_genres": 2.46
+      },
+      {
+        "k": 10,
+        "precision": 0.6355,
+        "recall": 0.3097,
+        "ndcg": 0.6798,
+        "coverage_pct": 23.75,
+        "avg_genres": 3.74
+      },
+      {
+        "k": 20,
+        "precision": 0.5294,
+        "recall": 0.5106,
+        "ndcg": 0.6248,
+        "coverage_pct": 41.73,
+        "avg_genres": 5.66
+      }
+    ],
+    "content": [
+      {
+        "k": 3,
+        "precision": 0.7375,
+        "recall": 0.1099,
+        "ndcg": 0.7423,
+        "coverage_pct": 11.22,
+        "avg_genres": 1.64
+      },
+      {
+        "k": 5,
+        "precision": 0.699,
+        "recall": 0.1716,
+        "ndcg": 0.7146,
+        "coverage_pct": 16.88,
+        "avg_genres": 2.12
+      },
+      {
+        "k": 10,
+        "precision": 0.6345,
+        "recall": 0.3077,
+        "ndcg": 0.6657,
+        "coverage_pct": 28.48,
+        "avg_genres": 3.09
+      },
+      {
+        "k": 20,
+        "precision": 0.545,
+        "recall": 0.5221,
+        "ndcg": 0.625,
+        "coverage_pct": 47.29,
+        "avg_genres": 4.66
+      }
+    ],
+    "tf_ncf": [
+      {
+        "k": 3,
+        "precision": 0.5067,
+        "recall": 0.0748,
+        "ndcg": 0.5204,
+        "coverage_pct": 7.52,
+        "avg_genres": 2.35
+      },
+      {
+        "k": 5,
+        "precision": 0.473,
+        "recall": 0.1165,
+        "ndcg": 0.4931,
+        "coverage_pct": 11.58,
+        "avg_genres": 3.45
+      },
+      {
+        "k": 10,
+        "precision": 0.4025,
+        "recall": 0.1988,
+        "ndcg": 0.4384,
+        "coverage_pct": 21.5,
+        "avg_genres": 5.52
+      },
+      {
+        "k": 20,
+        "precision": 0.3419,
+        "recall": 0.3363,
+        "ndcg": 0.4083,
+        "coverage_pct": 38.83,
+        "avg_genres": 8.34
+      }
+    ]
+  },
+  "api_latency": [
+    {
+      "label": "Hybrid AI (Active Reader)",
+      "endpoint": "/api/recommendations?user_id=1&algorithm=hybrid&limit=12",
+      "runs": 25,
+      "mean_ms": 24.33,
+      "median_ms": 23.71,
+      "p95_ms": 28.28,
+      "min_ms": 22.93,
+      "max_ms": 31.1
+    },
+    {
+      "label": "Cold-Start (New Reader)",
+      "endpoint": "/api/recommendations?user_id=4&algorithm=hybrid&limit=12",
+      "runs": 25,
+      "mean_ms": 11.39,
+      "median_ms": 11.23,
+      "p95_ms": 13.99,
+      "min_ms": 10.33,
+      "max_ms": 14.5
+    },
+    {
+      "label": "TensorFlow NCF (Active)",
+      "endpoint": "/api/recommendations?user_id=1&algorithm=tf_ncf&limit=12",
+      "runs": 25,
+      "mean_ms": 24.21,
+      "median_ms": 23.96,
+      "p95_ms": 25.69,
+      "min_ms": 23.16,
+      "max_ms": 29.15
+    },
+    {
+      "label": "Explore New Genres",
+      "endpoint": "/api/explore?user_id=1&limit=8",
+      "runs": 25,
+      "mean_ms": 11.01,
+      "median_ms": 10.74,
+      "p95_ms": 11.99,
+      "min_ms": 10.39,
+      "max_ms": 13.79
+    },
+    {
+      "label": "Similar Books (Item-Item)",
+      "endpoint": "/api/books/1/similar?limit=8",
+      "runs": 25,
+      "mean_ms": 7.18,
+      "median_ms": 7.23,
+      "p95_ms": 7.72,
+      "min_ms": 6.7,
+      "max_ms": 7.85
+    },
+    {
+      "label": "Catalog Search (SQLite)",
+      "endpoint": "/api/books/search?q=Atomic+Habits&limit=20",
+      "runs": 25,
+      "mean_ms": 11.49,
+      "median_ms": 11.03,
+      "p95_ms": 13.81,
+      "min_ms": 10.78,
+      "max_ms": 18.48
+    }
+  ]
+}

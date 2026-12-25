@@ -1,0 +1,107 @@
+{
+  "evaluation_protocol": {
+    "test_ratings_evaluated": 185401,
+    "ranking_users_sampled": 400,
+    "top_k": 10,
+    "relevant_threshold": 4.0,
+    "candidate_pool_size": 100
+  },
+  "models": {
+    "Popularity Baseline": {
+      "rmse": 0.9663,
+      "mae": 0.7772,
+      "precision_at_10": 0.3165,
+      "recall_at_10": 0.1536,
+      "ndcg_at_10": 0.331,
+      "catalog_coverage_pct": 12.77,
+      "avg_unique_genres_top10": 5.75
+    },
+    "Content-Based (TF-IDF)": {
+      "rmse": 0.8274,
+      "mae": 0.6336,
+      "precision_at_10": 0.6367,
+      "recall_at_10": 0.3085,
+      "ndcg_at_10": 0.667,
+      "catalog_coverage_pct": 28.69,
+      "avg_unique_genres_top10": 3.08
+    },
+    "Collaborative (Sklearn SVD)": {
+      "rmse": 0.8462,
+      "mae": 0.6621,
+      "precision_at_10": 0.3545,
+      "recall_at_10": 0.1711,
+      "ndcg_at_10": 0.3893,
+      "catalog_coverage_pct": 13.53,
+      "avg_unique_genres_top10": 5.71
+    },
+    "Neural CF (TensorFlow)": {
+      "rmse": 0.8406,
+      "mae": 0.6531,
+      "precision_at_10": 0.4025,
+      "recall_at_10": 0.1988,
+      "ndcg_at_10": 0.4384,
+      "catalog_coverage_pct": 21.5,
+      "avg_unique_genres_top10": 5.52
+    },
+    "Hybrid AI System": {
+      "rmse": 0.8129,
+      "mae": 0.6316,
+      "precision_at_10": 0.6358,
+      "recall_at_10": 0.3096,
+      "ndcg_at_10": 0.68,
+      "catalog_coverage_pct": 23.79,
+      "avg_unique_genres_top10": 3.74
+    }
+  },
+  "tf_training_history": {
+    "loss": [
+      0.7884340882301331,
+      0.7249125242233276,
+      0.6787925362586975,
+      0.6267213225364685,
+      0.5554391741752625
+    ],
+    "mae": [
+      0.6986281275749207,
+      0.6599001288414001,
+      0.6284171342849731,
+      0.5926539301872253,
+      0.5482854247093201
+    ],
+    "rmse": [
+      0.8833080530166626,
+      0.8400200009346008,
+      0.80438232421875,
+      0.76259845495224,
+      0.7097041606903076
+    ],
+    "val_loss": [
+      0.7498812675476074,
+      0.735601544380188,
+      0.74610435962677,
+      0.7761518359184265,
+      0.800941526889801
+    ],
+    "val_mae": [
+      0.6760629415512085,
+      0.6604582071304321,
+      0.6554756760597229,
+      0.6600963473320007,
+      0.6686608791351318
+    ],
+    "val_rmse": [
+      0.858296811580658,
+      0.8432192206382751,
+      0.8411028385162354,
+      0.8516238331794739,
+      0.8647969365119934
+    ],
+    "learning_rate": [
+      0.0020000000949949026,
+      0.0020000000949949026,
+      0.0020000000949949026,
+      0.0020000000949949026,
+      0.0010000000474974513
+    ]
+  }
+}

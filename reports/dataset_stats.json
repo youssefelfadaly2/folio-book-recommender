@@ -1,0 +1,13 @@
+{
+  "raw_ratings_count": 5976479,
+  "raw_users_count": 53424,
+  "catalog_books_count": 10000,
+  "cf_ratings_count": 926737,
+  "cf_users_count": 6000,
+  "cf_books_count": 7204,
+  "train_ratings_count": 741336,
+  "test_ratings_count": 185401,
+  "matrix_sparsity_pct": 97.86,
+  "mean_rating": 3.857,
+  "std_rating": 1.001
+}
