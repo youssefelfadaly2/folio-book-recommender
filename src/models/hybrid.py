@@ -83,8 +83,8 @@ class HybridBookRecommender:
         if cf_count == 0:
             return (
                 1.00, 0.00, 0.00,
-                f"Content-Based Fallback ({n_ratings} rated titles outside CF matrix)",
-                "cold_start",
+                f"Content-Only Fallback ({n_ratings} rated titles outside CF catalog)",
+                "content_only",
             )
         if cf_count < 5:
             return (
@@ -132,24 +132,18 @@ class HybridBookRecommender:
 
         similar_seed = self.content_model.explain_match(user_ratings, book_id)
         if similar_seed is not None and similar_seed in self.book_lookup:
-            seed_title = self.book_lookup[similar_seed]["title"]
-            if len(seed_title) > 36:
-                seed_title = seed_title[:33] + "..."
-            reasons.append(f"Similar to \"{seed_title}\"")
-
-        if algorithm == "tf_ncf" and estimator_pred is not None and n_cf_ratings > 0:
-            reasons.append(f"Neural embedding estimate: {estimator_pred:.1f}/5.0")
-        elif algorithm == "svd" and estimator_pred is not None and n_cf_ratings > 0:
-            reasons.append(f"SVD collaborative estimate: {estimator_pred:.1f}/5.0")
-        elif algorithm == "hybrid" and estimator_pred is not None and n_cf_ratings > 0:
-            reasons.append(f"Hybrid collaborative signal ({estimator_pred:.1f}/5.0)")
-        elif n_cf_ratings == 0 and len(user_ratings) > 0:
-            reasons.append("Matched via Content-Based fallback (rated titles outside CF matrix)")
-        elif book_id not in self.tf_model.book_id_to_idx and n_cf_ratings > 0:
-            reasons.append("Matched via Content-Based Item Cold-Start fallback")
+            raw_title = str(self.book_lookup[similar_seed]["title"])
+            # Prefer clean short title before subtitle or series parenthetical
+            short_title = raw_title.split(":")[0].split("(")[0].strip() or raw_title
+            if len(short_title) > 38:
+                short_title = short_title[:35].rstrip() + "..."
+            reasons.append(f"Similar to \"{short_title}\"")
 
         if not reasons:
-            reasons.append(f"Well-rated pick in {pg} ({avg_r:.2f} community avg)")
+            if n_cf_ratings > 0 and algorithm in ("hybrid", "tf_ncf", "svd"):
+                reasons.append(f"Popular with readers who share your taste ({avg_r:.2f} community avg)")
+            else:
+                reasons.append(f"Well-rated pick in {pg} ({avg_r:.2f} community avg)")
 
         return ". ".join(reasons[:2])
 
@@ -259,15 +253,18 @@ class HybridBookRecommender:
         # Mask out excluded / non-matching books
         final_scores = np.where(cand_mask, final_scores, -2.0)
 
-        # Use raw unclipped estimator scores as primary rank key for pure CF tabs to eliminate ties
+        # Use explicit eligibility mask & raw unclipped estimator scores for pure CF tabs
         if algorithm == "tf_ncf" and n_cf_ratings > 0:
-            rank_key = np.where(cand_mask & tf_in_cf, tf_raw_arr, -1e9)
+            elig_mask = cand_mask & tf_in_cf
+            rank_key = tf_raw_arr
         elif algorithm == "svd" and n_cf_ratings > 0:
-            rank_key = np.where(cand_mask & svd_in_cf, svd_raw_arr, -1e9)
+            elig_mask = cand_mask & svd_in_cf
+            rank_key = svd_raw_arr
         else:
+            elig_mask = cand_mask
             rank_key = final_scores
 
-        eligible_pos = np.where(rank_key > -1.0)[0]
+        eligible_pos = np.where(elig_mask)[0]
         if len(eligible_pos) == 0:
             return pd.DataFrame(), strategy_note
 

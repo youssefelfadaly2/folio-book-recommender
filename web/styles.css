@@ -58,13 +58,13 @@
 
   --accent: #2563EB;        /* 5.17:1 with #FFFFFF text */
   --accent-hover: #1D4ED8;
-  --accent-ink: #60A5FA;    /* 8.3:1 on #131822 */
+  --accent-ink: #60A5FA;    /* 6.99:1 on #131822 */
   --accent-soft: rgba(37, 99, 235, 0.22);
   --on-accent: #FFFFFF;
 
   --star-text: #FCD34D;
   --star-bright: #FBBF24;
-  --star-empty: #94A3B8;
+  --star-empty: #CBD5E1;
 
   --danger: #FCA5A5;
   --danger-soft: rgba(248, 113, 113, 0.16);
@@ -392,7 +392,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   position: absolute;
   right: 0;
   top: calc(100% + 10px);
-  width: 326px;
+  width: min(326px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -644,6 +645,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   font-size: 0.86rem;
   font-weight: 500;
   color: var(--ink-tertiary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .muted-note {
@@ -1069,6 +1072,32 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.book-badge-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.book-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.book-badge-pill.is-rank {
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
 }
 
 .book-title-btn {
@@ -1982,7 +2011,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   }
   .header-inner {
     flex-wrap: wrap;
-    padding: 8px 0;
+    padding: 8px 4px;
     gap: 8px;
   }
   .brand-name {
@@ -1995,29 +2024,49 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
     padding: 4px 10px 4px 4px;
     gap: 6px;
   }
+  .reader-popover {
+    position: fixed;
+    top: 62px;
+    right: 12px;
+    left: auto;
+    width: min(326px, calc(100% - 24px));
+    max-width: calc(100% - 24px);
+  }
   .primary-nav {
     order: 3;
     width: 100%;
     padding-bottom: 2px;
   }
   .nav-link {
-    padding: 7px 12px;
-    font-size: 0.86rem;
+    padding: 7px 11px;
+    font-size: 0.85rem;
   }
   .spotlight-card {
-    padding: 18px;
+    padding: 16px;
+  }
+  .match-pill {
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   /* Compact side-by-side cover + title on mobile so the book & Save appear above the fold */
   .spotlight-layout {
-    grid-template-columns: 104px minmax(0, 1fr);
-    gap: 16px;
+    grid-template-columns: 100px minmax(0, 1fr);
+    gap: 14px;
     align-items: start;
   }
   .spotlight-title {
-    font-size: 1.12rem;
+    font-size: 1.08rem;
   }
   .spotlight-reason {
     display: none;
+  }
+  .spotlight-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .spotlight-actions .star-btn {
+    min-width: 28px;
+    min-height: 28px;
   }
   .book-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2027,6 +2076,25 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .form-row,
   .drawer-actions {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 400px) {
+  .container {
+    padding: 0 12px;
+  }
+  .spotlight-layout {
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 12px;
+  }
+  .spotlight-actions .star-btn {
+    min-width: 26px;
+    min-height: 26px;
+    padding: 2px;
+  }
+  .nav-link {
+    padding: 6px 8px;
+    font-size: 0.80rem;
   }
 }
 

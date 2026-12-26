@@ -24,6 +24,8 @@ import webbrowser
 from pathlib import Path
 from typing import Any, Optional
 
+SQLITE_MAX_INT64 = (1 << 63) - 1
+
 PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
@@ -142,6 +144,37 @@ async def _parse_json_body(request: Request) -> tuple[Optional[dict], Optional[J
     return body, None
 
 
+def _parse_strict_int(raw: Any, name: str, lo: int = 1, hi: int = SQLITE_MAX_INT64) -> tuple[Optional[int], Optional[JSONResponse]]:
+    """Require a native JSON integer (rejecting booleans, floats like 1.9, and strings) in [lo, hi]."""
+    if type(raw) is not int:
+        return None, JSONResponse({"error": f"Field '{name}' must be an integer."}, status_code=400)
+    if raw < lo or raw > hi:
+        return None, JSONResponse({"error": f"Field '{name}' must be between {lo} and {hi}."}, status_code=400)
+    return raw, None
+
+
+def _validate_route_id(raw_id: int, name: str) -> Optional[JSONResponse]:
+    """Ensure integer path parameter is a positive SQLite 64-bit signed integer."""
+    if raw_id < 1 or raw_id > SQLITE_MAX_INT64:
+        return JSONResponse({"error": f"Invalid {name}."}, status_code=400)
+    return None
+
+
+def _validate_genres_list(raw_genres: Any) -> tuple[Optional[list[str]], Optional[JSONResponse]]:
+    """Allow an explicit empty list; atomically reject any non-string or unknown genre entry."""
+    if not isinstance(raw_genres, list):
+        return None, JSONResponse({"error": "favorite_genres must be a list of valid genre names."}, status_code=400)
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for item in raw_genres:
+        if type(item) is not str or item not in ALL_GENRES:
+            return None, JSONResponse({"error": f"Invalid genre entry: {item!r}."}, status_code=400)
+        if item not in seen:
+            seen.add(item)
+            cleaned.append(item)
+    return cleaned, None
+
+
 def _parse_bounded_int(raw: Any, default: int, lo: int, hi: int, name: str) -> tuple[Optional[int], Optional[JSONResponse]]:
     if raw is None or raw == "":
         return default, None
@@ -217,6 +250,8 @@ def api_bootstrap(request: Request):
             n_cf = engine.count_supported_cf_ratings(r_dict)
             if n_r == 0:
                 stage_txt = "Cold start"
+            elif n_cf == 0:
+                stage_txt = f"Content only ({n_r})"
             elif n_cf < 5:
                 stage_txt = f"Warm-up ({n_r})"
             else:
@@ -266,7 +301,10 @@ async def api_demo_switch(request: Request):
     body, err = await _parse_json_body(request)
     if err:
         return err
-    username = str(body.get("username", "")).strip().lower()
+    raw_user = body.get("username")
+    if type(raw_user) is not str:
+        return JSONResponse({"error": "username must be a string."}, status_code=400)
+    username = raw_user.strip().lower()
     if username not in DEMO_USERNAMES:
         return JSONResponse({"error": "Only explicitly seeded demo profiles may be selected here."}, status_code=403)
 
@@ -285,8 +323,12 @@ async def api_login(request: Request):
     body, err = await _parse_json_body(request)
     if err:
         return err
-    username = str(body.get("username", "")).strip()
-    password = str(body.get("password", ""))
+    raw_user = body.get("username")
+    raw_pass = body.get("password")
+    if type(raw_user) is not str or type(raw_pass) is not str:
+        return JSONResponse({"error": "Username and password must be strings."}, status_code=400)
+    username = raw_user.strip()
+    password = raw_pass
     if not username or not password:
         return JSONResponse({"error": "Username and password are required."}, status_code=400)
 
@@ -305,13 +347,17 @@ async def api_register(request: Request):
     body, err = await _parse_json_body(request)
     if err:
         return err
-    username = str(body.get("username", "")).strip()
-    display_name = str(body.get("display_name", "")).strip()
-    password = str(body.get("password", ""))
-    raw_genres = body.get("favorite_genres", [])
-    if not isinstance(raw_genres, list):
-        return JSONResponse({"error": "favorite_genres must be a list of valid genre names."}, status_code=400)
-    favorite_genres = [g for g in raw_genres if isinstance(g, str) and g in ALL_GENRES]
+    raw_user = body.get("username")
+    raw_name = body.get("display_name", "")
+    raw_pass = body.get("password")
+    if type(raw_user) is not str or type(raw_pass) is not str or type(raw_name) is not str:
+        return JSONResponse({"error": "username, display_name, and password must be strings."}, status_code=400)
+    username = raw_user.strip()
+    display_name = raw_name.strip()
+    password = raw_pass
+    favorite_genres, g_err = _validate_genres_list(body.get("favorite_genres", []))
+    if g_err:
+        return g_err
 
     db, engine = get_engine()
     ok, msg, created = await run_in_threadpool(db.register_user, username, display_name, password, favorite_genres)
@@ -332,6 +378,9 @@ async def api_logout(request: Request):
 
 def api_get_user(request: Request):
     uid = int(request.path_params["user_id"])
+    id_err = _validate_route_id(uid, "user_id")
+    if id_err:
+        return id_err
     auth_err = _require_owner(request, uid)
     if auth_err:
         return auth_err
@@ -354,16 +403,20 @@ def api_get_user(request: Request):
 
 async def api_update_genres(request: Request):
     uid = int(request.path_params["user_id"])
+    id_err = _validate_route_id(uid, "user_id")
+    if id_err:
+        return id_err
     auth_err = _require_owner(request, uid)
     if auth_err:
         return auth_err
     body, err = await _parse_json_body(request)
     if err:
         return err
-    raw_genres = body.get("favorite_genres", [])
-    if not isinstance(raw_genres, list):
-        return JSONResponse({"error": "favorite_genres must be a list."}, status_code=400)
-    genres = [g for g in raw_genres if isinstance(g, str) and g in ALL_GENRES]
+    if "favorite_genres" not in body:
+        return JSONResponse({"error": "favorite_genres field is required."}, status_code=400)
+    genres, g_err = _validate_genres_list(body.get("favorite_genres"))
+    if g_err:
+        return g_err
 
     db, engine = get_engine()
     await run_in_threadpool(db.update_favorite_genres, uid, genres)
@@ -376,6 +429,9 @@ async def api_update_genres(request: Request):
 
 async def api_upsert_rating(request: Request):
     uid = int(request.path_params["user_id"])
+    id_err = _validate_route_id(uid, "user_id")
+    if id_err:
+        return id_err
     auth_err = _require_owner(request, uid)
     if auth_err:
         return auth_err
@@ -383,18 +439,12 @@ async def api_upsert_rating(request: Request):
     if err:
         return err
 
-    raw_book_id = body.get("book_id")
-    raw_rating = body.get("rating")
-    if isinstance(raw_book_id, bool) or isinstance(raw_rating, bool):
-        return JSONResponse({"error": "book_id and rating must be integers."}, status_code=400)
-    try:
-        book_id = int(raw_book_id)
-        rating_f = float(raw_rating)
-    except (TypeError, ValueError):
-        return JSONResponse({"error": "Valid integer book_id and rating (1-5) are required."}, status_code=400)
-
-    if not math.isfinite(rating_f) or rating_f != int(rating_f) or int(rating_f) < 1 or int(rating_f) > 5:
-        return JSONResponse({"error": "Rating must be a whole number from 1 to 5."}, status_code=400)
+    book_id, b_err = _parse_strict_int(body.get("book_id"), "book_id", 1, SQLITE_MAX_INT64)
+    if b_err:
+        return b_err
+    rating_int, r_err = _parse_strict_int(body.get("rating"), "rating", 1, 5)
+    if r_err:
+        return r_err
 
     db, engine = get_engine()
     book = await run_in_threadpool(db.get_book_by_id, book_id)
@@ -402,7 +452,7 @@ async def api_upsert_rating(request: Request):
         return JSONResponse({"error": "Book not found in catalog."}, status_code=404)
 
     try:
-        await run_in_threadpool(db.add_or_update_rating, uid, book_id, float(int(rating_f)))
+        await run_in_threadpool(db.add_or_update_rating, uid, book_id, float(rating_int))
     except sqlite3.Error as exc:
         logger.warning("SQLite error updating rating for user %s: %s", uid, exc)
         return JSONResponse({"error": "Could not save rating."}, status_code=400)
@@ -414,23 +464,33 @@ async def api_upsert_rating(request: Request):
 
 def api_delete_rating(request: Request):
     uid = int(request.path_params["user_id"])
+    book_id = int(request.path_params["book_id"])
+    id_err = _validate_route_id(uid, "user_id") or _validate_route_id(book_id, "book_id")
+    if id_err:
+        return id_err
     auth_err = _require_owner(request, uid)
     if auth_err:
         return auth_err
-    book_id = int(request.path_params["book_id"])
 
     db, engine = get_engine()
-    db.delete_rating(uid, book_id)
+    try:
+        db.delete_rating(uid, book_id)
+    except sqlite3.Error as exc:
+        logger.warning("SQLite error deleting rating for user %s: %s", uid, exc)
+        return JSONResponse({"error": "Could not remove rating."}, status_code=400)
     user = db.get_user_by_id(uid)
     return JSONResponse({"message": "Rating removed", "user": _user_payload(db, engine, user)})
 
 
 def api_toggle_reading_list(request: Request):
     uid = int(request.path_params["user_id"])
+    book_id = int(request.path_params["book_id"])
+    id_err = _validate_route_id(uid, "user_id") or _validate_route_id(book_id, "book_id")
+    if id_err:
+        return id_err
     auth_err = _require_owner(request, uid)
     if auth_err:
         return auth_err
-    book_id = int(request.path_params["book_id"])
 
     db, engine = get_engine()
     if not db.get_book_by_id(book_id):
@@ -519,8 +579,11 @@ def api_search_books(request: Request):
 
 
 def api_book_detail(request: Request):
-    db, _ = get_engine()
     book_id = int(request.path_params["book_id"])
+    id_err = _validate_route_id(book_id, "book_id")
+    if id_err:
+        return id_err
+    db, _ = get_engine()
     book = db.get_book_by_id(book_id)
     if not book:
         return JSONResponse({"error": "Book not found in catalog."}, status_code=404)
@@ -528,8 +591,11 @@ def api_book_detail(request: Request):
 
 
 def api_similar_books(request: Request):
-    _, engine = get_engine()
     book_id = int(request.path_params["book_id"])
+    id_err = _validate_route_id(book_id, "book_id")
+    if id_err:
+        return id_err
+    _, engine = get_engine()
     limit, lim_err = _parse_bounded_int(request.query_params.get("limit"), 10, 1, 20, "limit")
     if lim_err:
         return lim_err
@@ -578,62 +644,73 @@ def api_evaluation(request: Request):
     eval_res = _read_json(REPORTS_DIR / "evaluation_results.json")
     research_bench = _read_json(REPORTS_DIR / "research_benchmarks.json")
 
+    if not eval_res or not stats:
+        return JSONResponse({
+            "available": False,
+            "error": "Benchmark reports are not available yet. Run run_pipeline.py and src/benchmark_research.py.",
+            "dataset_stats": stats,
+            "evaluation": eval_res,
+            "research_benchmarks": research_bench,
+            "figures": [],
+        })
+
     n_cf = int(stats.get("cf_ratings_count", 0))
     n_test = int(stats.get("test_ratings_count", 0))
     n_base = int(stats.get("catalog_books_count", 1400))
     n_total = int(stats.get("enriched_catalog_books_count", n_base))
     models = eval_res.get("models", {})
     hyb = models.get("Hybrid AI System", {})
-    cb = models.get("Content-Based (TF-IDF)", {})
     pop = models.get("Popularity Baseline", {})
     hist = eval_res.get("tf_training_history", {})
     val_rmses = hist.get("val_rmse", [])
     best_val_rmse = min(val_rmses) if val_rmses else 0.0
     best_ep = (val_rmses.index(best_val_rmse) + 1) if val_rmses else 0
     rmse_drop = ((pop.get("rmse", 1.0) - hyb.get("rmse", 1.0)) / max(1e-6, pop.get("rmse", 1.0))) * 100.0
+    proto = eval_res.get("evaluation_protocol", {})
+    cf_pool = int(proto.get("cf_pool_size", 1385))
 
     figures = [
         {
             "file": "01_eda_ratings_and_genres.png",
             "url": "/figures/01_eda_ratings_and_genres.png",
-            "title": "Dataset overview: rating distribution and primary genres",
-            "caption": f"Distribution of {n_cf:,} active-user ratings (1 to 5 stars) alongside the 12 most frequent genres across the {n_base:,} Goodbooks-10k base books (enriched to {n_total:,} titles with contemporary bestsellers).",
+            "title": "Dataset overview: active rating subset and base genres",
+            "caption": f"Distribution of {n_cf:,} active-subset ratings (1 to 5 stars) alongside the 12 most frequent primary genres across the {n_base:,} Goodbooks-10k base books (later expanded to {n_total:,} titles for serving).",
         },
         {
             "file": "02_tf_training_curve.png",
             "url": "/figures/02_tf_training_curve.png",
             "title": "TensorFlow Neural Collaborative Filtering learning curve",
-            "caption": f"Validation RMSE reached its optimum of {best_val_rmse:.4f} at Epoch {best_ep} (strict 90/10 split before mean-centering); EarlyStopping halted training and restored the optimal weights.",
+            "caption": f"Validation RMSE reached its optimum of {best_val_rmse:.4f} at Epoch {best_ep} (strict 90/10 split before mean-centering); EarlyStopping halted training and restored the best weights.",
         },
         {
             "file": "03_accuracy_comparison.png",
             "url": "/figures/03_accuracy_comparison.png",
-            "title": "Rating prediction error: RMSE and MAE across estimators",
-            "caption": f"Evaluated on {n_test:,} held-out test ratings with train-only priors. The Hybrid AI System achieves the lowest RMSE ({hyb.get('rmse', 0):.4f}) and MAE ({hyb.get('mae', 0):.4f}), reducing RMSE by {rmse_drop:.1f}% over the item baseline.",
+            "title": "Rating prediction error: RMSE and MAE across 6 estimators",
+            "caption": f"Evaluated on {n_test:,} held-out test ratings with train-only content priors and clipped [1, 5] predictions. The Hybrid AI System achieves the lowest RMSE ({hyb.get('rmse', 0):.4f}) and MAE ({hyb.get('mae', 0):.4f}), reducing RMSE by {rmse_drop:.1f}% over the item baseline.",
         },
         {
             "file": "04_ranking_metrics_comparison.png",
             "url": "/figures/04_ranking_metrics_comparison.png",
-            "title": "Full-pool Top-10 ranking quality (all 1,385 CF books)",
-            "caption": f"Evaluated across 400 sampled test readers over all unseen CF books (relevant threshold 4+ stars). Hybrid achieves NDCG@10 of {hyb.get('ndcg_at_10', 0):.4f} and Recall@10 of {hyb.get('recall_at_10', 0):.4f}.",
+            "title": f"Known-user Top-10 ranking over unseen CF candidates ({cf_pool:,}-book catalog)",
+            "caption": f"Evaluated across 400 sampled test readers over all unseen titles from the {cf_pool:,}-book CF catalog (1,247–1,308 candidates per reader, unclipped raw ranking scores, relevant threshold 4+ stars). Hybrid achieves NDCG@10 of {hyb.get('ndcg_at_10', 0):.4f} and Recall@10 of {hyb.get('recall_at_10', 0):.4f}.",
         },
         {
             "file": "05_coverage_and_diversity.png",
             "url": "/figures/05_coverage_and_diversity.png",
-            "title": "Beyond accuracy: catalog coverage and per-list genre spread",
-            "caption": f"Compares distinct catalog reach (%) and average unique primary genres per Top-10 list across all five models on the full CF pool.",
+            "title": f"Beyond accuracy: catalog reach (% of {cf_pool:,} CF books) and primary genre count",
+            "caption": f"Compares distinct catalog reach (% of the {cf_pool:,}-book CF catalog) and average unique primary genres per Top-10 list across all five models.",
         },
         {
             "file": "06_topk_sensitivity.png",
             "url": "/figures/06_topk_sensitivity.png",
-            "title": "Unified Top-K sensitivity (K = 3, 5, 10, 20 — full CF pool)",
-            "caption": "Derived from a single ranking per reader comparing Precision@K, Recall@K, NDCG@K, catalog coverage, and per-list genre spread across K = 3, 5, 10, and 20.",
+            "title": "Offline known-user Hybrid Top-K sensitivity (K = 3, 5, 10, 20)",
+            "caption": f"Derived from one unclipped full-pool ranking per reader across unseen titles from the {cf_pool:,}-book CF catalog, comparing Precision@K, Recall@K, NDCG@K, catalog reach, and unique primary genres.",
         },
         {
             "file": "07_api_latency_benchmark.png",
             "url": "/figures/07_api_latency_benchmark.png",
-            "title": "Single-client local HTTP loopback response time (ms)",
-            "caption": "Measured via real HTTP requests (100 serial warm GETs per endpoint against local Uvicorn on 127.0.0.1). Does not include cold startup, TLS, concurrent load, or external cover fetches.",
+            "title": "Single-client local HTTP loopback response time (100 serial GETs per scenario)",
+            "caption": "Measured via real HTTP requests (100 serial warm GETs per scenario against local Uvicorn on 127.0.0.1). Reflects full route execution; excludes cold startup, TLS, concurrent load, and external cover fetches.",
         },
     ]
     available_figures = []
@@ -645,6 +722,7 @@ def api_evaluation(request: Request):
             available_figures.append(f_copy)
 
     return JSONResponse({
+        "available": True,
         "dataset_stats": stats,
         "evaluation": eval_res,
         "research_benchmarks": research_bench,

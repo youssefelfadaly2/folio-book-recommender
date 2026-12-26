@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=5" />
+  <link rel="stylesheet" href="/static/styles.css?v=6" />
 </head>
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -37,7 +37,7 @@
       </nav>
 
       <div class="header-controls">
-        <button type="button" class="icon-action-btn" id="quick-search-btn" aria-label="Search book catalog" title="Search catalog (Ctrl+K)">
+        <button type="button" class="icon-action-btn" id="quick-search-btn" aria-label="Search book catalog" title="Search catalog (/ or Ctrl+K)">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -126,7 +126,7 @@
             <ol class="stage-track" id="stage-track" aria-label="Personalization stage">
               <li class="stage-item" data-stage="cold_start">
                 <span class="stage-dot">1</span>
-                <span>Genre profile</span>
+                <span id="stage-1-label">Genre profile</span>
               </li>
               <li class="stage-item" data-stage="warm_up">
                 <span class="stage-dot">2</span>
@@ -252,7 +252,7 @@
             <h2 class="section-title">Favorite genres</h2>
             <p class="muted-note">Selected genres guide picks when you have few or zero ratings. You can also clear all to rely on general popularity.</p>
             <div class="genre-pill-grid" id="profile-genre-pills"></div>
-            <div class="inline-btn-row">
+            <div class="inline-btn-row" id="shelf-genre-actions">
               <button type="button" class="btn btn-primary" id="save-genres-btn">Save preferences</button>
               <button type="button" class="btn btn-ghost" id="clear-genres-btn">Clear all</button>
             </div>
@@ -285,14 +285,19 @@
     <section id="view-results" class="view" hidden aria-label="Evaluation results and thesis benchmarks">
       <div class="view-intro">
         <h1 class="page-title">Model evaluation and benchmarks</h1>
-        <p class="page-lead">Unified leak-free offline evaluation on the curated Goodbooks-10k split (full CF pool ranking across 1,385 unseen titles with train-only priors) alongside real local HTTP loopback latency.</p>
+        <p class="page-lead">Unified leak-free offline evaluation on the curated Goodbooks-10k split (unclipped ranking over unseen titles from the 1,385-book CF catalog with train-only base priors) alongside real local HTTP loopback latency.</p>
       </div>
 
+      <div class="empty-state" id="eval-unavailable" hidden>
+        Benchmark reports are unavailable. Run <code>python run_pipeline.py</code> and <code>python src/benchmark_research.py</code> to generate them.
+      </div>
+
+      <div id="eval-content-wrap">
       <div class="kpi-strip" id="eval-kpi-strip"></div>
 
       <div class="panel-block table-panel">
         <div class="section-header compact">
-          <h2 class="section-title">Head-to-head model comparison (Full CF pool)</h2>
+          <h2 class="section-title">Known-user model comparison (Unseen CF candidates)</h2>
           <span class="section-count" id="eval-protocol-note"></span>
         </div>
         <div class="table-scroll">
@@ -305,7 +310,29 @@
                 <th class="num">Precision@10</th>
                 <th class="num">Recall@10</th>
                 <th class="num">NDCG@10</th>
-                <th class="num">Coverage</th>
+                <th class="num">Reach / 1,385</th>
+                <th class="num">Genres / Top-10</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel-block table-panel" id="eval-warm-panel" hidden>
+        <div class="section-header compact">
+          <h2 class="section-title">Offline simulation of warm profiles without user-ID lookup (K = 10)</h2>
+          <span class="section-count">Same 400 trained readers (77–138 train ratings), train-only base priors</span>
+        </div>
+        <div class="table-scroll">
+          <table class="metrics-table" id="eval-warm-table">
+            <thead>
+              <tr>
+                <th>Profile Scoring Path</th>
+                <th class="num">Precision@10</th>
+                <th class="num">Recall@10</th>
+                <th class="num">NDCG@10</th>
+                <th class="num">Reach / 1,385</th>
                 <th class="num">Genres / Top-10</th>
               </tr>
             </thead>
@@ -317,7 +344,7 @@
       <div class="research-grid" id="eval-research-grid" hidden>
         <div class="panel-block table-panel">
           <div class="section-header compact">
-            <h2 class="section-title">Top-K sensitivity (Hybrid, full pool)</h2>
+            <h2 class="section-title">Offline known-user Hybrid Top-K sensitivity</h2>
             <span class="section-count">K = 3, 5, 10, 20</span>
           </div>
           <div class="table-scroll">
@@ -328,7 +355,7 @@
                   <th class="num">Precision@K</th>
                   <th class="num">Recall@K</th>
                   <th class="num">NDCG@K</th>
-                  <th class="num">Coverage</th>
+                  <th class="num">Reach</th>
                   <th class="num">Genres</th>
                 </tr>
               </thead>
@@ -340,7 +367,7 @@
         <div class="panel-block table-panel">
           <div class="section-header compact">
             <h2 class="section-title">Local HTTP response latency</h2>
-            <span class="section-count" id="eval-latency-note">100 serial GETs on 127.0.0.1</span>
+            <span class="section-count" id="eval-latency-note">100 serial GETs / scenario on 127.0.0.1</span>
           </div>
           <div class="table-scroll">
             <table class="metrics-table" id="eval-latency-table">
@@ -362,6 +389,7 @@
         <h2 class="section-title">Thesis figures (click any chart to zoom)</h2>
       </div>
       <div class="figures-grid" id="eval-figures-grid"></div>
+      </div>
     </section>
   </main>
 
@@ -447,6 +475,6 @@
   <!-- Quiet Toast Notification -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="/static/app.js?v=5"></script>
+  <script src="/static/app.js?v=6"></script>
 </body>
 </html>

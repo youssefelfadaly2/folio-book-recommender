@@ -79,12 +79,12 @@ def run_http_latency_benchmark() -> list[dict]:
     assert resp_c.status_code == 200, f"Demo switch failed: {resp_c.text}"
 
     scenarios = [
-        ("Hybrid AI (16 books, UI default)", active_sess, "/api/recommendations?algorithm=hybrid&limit=16"),
-        ("Cold-Start (12 books)", cold_sess, "/api/recommendations?algorithm=hybrid&limit=12"),
-        ("Live Neural Embeddings (12 books)", active_sess, "/api/recommendations?algorithm=tf_ncf&limit=12"),
-        ("Explore New Genres (10 books)", active_sess, "/api/explore?limit=10"),
-        ("Similar Books (10 books)", active_sess, "/api/books/1/similar?limit=10"),
-        ("Catalog Search (SQLite)", active_sess, "/api/books/search?q=Atomic+Habits&limit=25"),
+        ("Hybrid AI route (16 books, UI default)", active_sess, "/api/recommendations?algorithm=hybrid&limit=16"),
+        ("Cold-Start route (12 books)", cold_sess, "/api/recommendations?algorithm=hybrid&limit=12"),
+        ("Neural Embeddings route (12 books)", active_sess, "/api/recommendations?algorithm=tf_ncf&limit=12"),
+        ("Explore New Genres route (10 books)", active_sess, "/api/explore?limit=10"),
+        ("Similar Books route (10 books)", active_sess, "/api/books/1/similar?limit=10"),
+        ("Catalog Search route (SQLite)", active_sess, "/api/books/search?q=Atomic+Habits&limit=25"),
     ]
 
     results = []
@@ -94,7 +94,8 @@ def run_http_latency_benchmark() -> list[dict]:
             for _ in range(WARMUP_RUNS):
                 r = sess.get(url, timeout=10)
                 assert r.status_code == 200, f"HTTP {r.status_code} on {path}"
-                _ = r.content
+                payload = r.json()
+                assert len(payload.get("books", [])) > 0, f"Empty books list on {path}"
 
             times_ms = []
             for _ in range(TIMED_RUNS):
@@ -153,9 +154,9 @@ def generate_latency_chart(latency_rows: list[dict]) -> None:
         ax.text(val + max_val * 0.015, bar.get_y() + bar.get_height() / 2, f"{val:.1f} ms", va="center", fontsize=8.8, color="#92400E")
 
     ax.set_yticks(y)
-    ax.set_yticklabels(labels, fontsize=9.6)
-    ax.set_xlabel("Single-Client Local HTTP Loopback Response Time (ms) — Lower is Faster", fontsize=10.2)
-    ax.set_title(f"Folio Local HTTP Response Time ({TIMED_RUNS} Serial Warm Requests on 127.0.0.1)", fontsize=12, fontweight="bold", color="#0F172A")
+    ax.set_yticklabels(labels, fontsize=9.5)
+    ax.set_xlabel("Full-Route Local HTTP Loopback Response Time (ms) — Lower is Faster", fontsize=10.0)
+    ax.set_title(f"Folio Local HTTP Response Time ({TIMED_RUNS} Serial Warm GETs per Scenario on 127.0.0.1)", fontsize=11.6, fontweight="bold", color="#0F172A")
     ax.set_xlim(0, max_val * 1.24)
     ax.legend(frameon=True, loc="lower right")
 

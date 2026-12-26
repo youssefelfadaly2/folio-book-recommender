@@ -263,25 +263,29 @@ def prepare_ratings_and_splits(books_clean: pd.DataFrame) -> tuple[pd.DataFrame,
 
 
 def generate_eda_figure(books_clean: pd.DataFrame, cf_ratings: pd.DataFrame) -> None:
-    """Create a publication-quality EDA chart (Rating Distribution + Top Genres) for Chapter 3/4."""
-    sns.set_theme(style="whitegrid")
-    fig, axes = plt.subplots(1, 2, figsize=(13, 5), dpi=180)
+    """Create a publication-quality EDA chart (Active Subset Rating Distribution + Base Genres)."""
+    from matplotlib.ticker import FuncFormatter
 
-    # Panel A: Rating distribution
+    sns.set_theme(style="whitegrid")
+    fig, axes = plt.subplots(1, 2, figsize=(13.2, 5), dpi=180)
+
+    # Panel A: Active-subset rating distribution
     rating_counts = cf_ratings["rating"].value_counts().sort_index()
     colors_a = ["#CBD5E1", "#94A3B8", "#64748B", "#2563EB", "#F59E0B"]
     bars = axes[0].bar(rating_counts.index.astype(str), rating_counts.values, color=colors_a, edgecolor="#0F172A", linewidth=0.8)
-    axes[0].set_title("User Rating Distribution (1–5 Stars)", fontsize=13, fontweight="bold", color="#0F172A")
+    axes[0].set_title(f"Active Subset Rating Distribution ({len(cf_ratings):,} Ratings)", fontsize=12.5, fontweight="bold", color="#0F172A")
     axes[0].set_xlabel("Star Rating", fontsize=11)
     axes[0].set_ylabel("Number of Ratings", fontsize=11)
+    axes[0].yaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{int(x):,}"))
+    axes[0].set_ylim(0, max(rating_counts.values) * 1.14)
     for bar in bars:
         h = bar.get_height()
         axes[0].text(bar.get_x() + bar.get_width() / 2, h, f"{h:,}", ha="center", va="bottom", fontsize=9, fontweight="bold")
 
-    # Panel B: Top 12 primary genres in curated catalog
+    # Panel B: Top 12 primary genres in base curated catalog
     genre_counts = books_clean["primary_genre"].value_counts().head(12)[::-1]
     axes[1].barh(genre_counts.index, genre_counts.values, color="#2563EB", edgecolor="#0F172A", linewidth=0.7)
-    axes[1].set_title(f"Top 12 Primary Genres ({len(books_clean):,} Curated Books)", fontsize=13, fontweight="bold", color="#0F172A")
+    axes[1].set_title(f"Top 12 Primary Genres ({len(books_clean):,} Base Goodbooks-10k Titles)", fontsize=12.5, fontweight="bold", color="#0F172A")
     axes[1].set_xlabel("Number of Books", fontsize=11)
     axes[1].set_xlim(0, genre_counts.max() * 1.18)
     pad = max(3, genre_counts.max() * 0.02)

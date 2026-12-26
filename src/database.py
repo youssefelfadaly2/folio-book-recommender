@@ -8,13 +8,14 @@ Stores:
 - reading_list: user's saved 'Want to Read' / 'Read' bookmarks
 """
 
+from contextlib import contextmanager
 import hashlib
 import hmac
 import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Iterator, Optional
 import pandas as pd
 
 from src.config import DB_PATH
@@ -63,12 +64,18 @@ class BookDatabase:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.init_db()
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        """Yield a foreign-key-enforced SQLite connection with deterministic commit/close."""
         conn = sqlite3.connect(self.db_path, timeout=5.0)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON;")
-        conn.execute("PRAGMA busy_timeout = 5000;")
-        return conn
+        try:
+            conn.execute("PRAGMA foreign_keys = ON;")
+            conn.execute("PRAGMA busy_timeout = 5000;")
+            with conn:
+                yield conn
+        finally:
+            conn.close()
 
     def check_integrity(self) -> tuple[int, list]:
         """Return (foreign_keys_enabled, list_of_fk_violations)."""
@@ -281,12 +288,15 @@ class BookDatabase:
 
         with self._connect() as conn:
             for username, display_name, fav_genres, kw_ratings, fb_genres, target_n in curated_specs:
-                row = conn.execute("SELECT user_id FROM users WHERE username = ?", (username,)).fetchone()
+                row = conn.execute("SELECT user_id, password_hash FROM users WHERE username = ?", (username,)).fetchone()
                 if row:
                     uid = row["user_id"]
+                    pw_hash = row["password_hash"]
+                    if not str(pw_hash).startswith("pbkdf2_sha256$"):
+                        pw_hash = _hash_password("demo123")
                     conn.execute(
-                        "UPDATE users SET display_name = ?, favorite_genres = ?, dataset_user_id = NULL WHERE user_id = ?",
-                        (display_name, "|".join(fav_genres), uid),
+                        "UPDATE users SET display_name = ?, password_hash = ?, favorite_genres = ?, dataset_user_id = NULL WHERE user_id = ?",
+                        (display_name, pw_hash, "|".join(fav_genres), uid),
                     )
                     conn.execute("DELETE FROM user_ratings WHERE user_id = ?", (uid,))
                 else:
@@ -323,12 +333,15 @@ class BookDatabase:
                 )
 
             # Cold-start reader (Yousef — 0 ratings)
-            cold_row = conn.execute("SELECT user_id FROM users WHERE username = 'demo_new_user'").fetchone()
+            cold_row = conn.execute("SELECT user_id, password_hash FROM users WHERE username = 'demo_new_user'").fetchone()
             cold_genres = "Psychology & Self-Help|Business & Economics|Science & Tech|Mystery & Thriller"
             if cold_row:
+                cold_hash = cold_row["password_hash"]
+                if not str(cold_hash).startswith("pbkdf2_sha256$"):
+                    cold_hash = _hash_password("demo123")
                 conn.execute(
-                    "UPDATE users SET display_name = ?, favorite_genres = ?, dataset_user_id = NULL WHERE user_id = ?",
-                    ("Yousef (New Reader — Cold Start)", cold_genres, cold_row["user_id"]),
+                    "UPDATE users SET display_name = ?, password_hash = ?, favorite_genres = ?, dataset_user_id = NULL WHERE user_id = ?",
+                    ("Yousef (New Reader — Cold Start)", cold_hash, cold_genres, cold_row["user_id"]),
                 )
                 conn.execute("DELETE FROM user_ratings WHERE user_id = ?", (cold_row["user_id"],))
             else:
@@ -546,18 +559,14 @@ class BookDatabase:
         return df
 
     def toggle_reading_list(self, user_id: int, book_id: int) -> bool:
-        """Add book to reading list if absent, or remove if present. Returns True if now saved."""
+        """Atomically remove book from reading list if present, or insert if absent. Returns True if now saved."""
         now = datetime.now(timezone.utc).isoformat()
         with self._connect() as conn:
-            exists = conn.execute(
-                "SELECT 1 FROM reading_list WHERE user_id = ? AND book_id = ?",
+            cur = conn.execute(
+                "DELETE FROM reading_list WHERE user_id = ? AND book_id = ?",
                 (int(user_id), int(book_id)),
-            ).fetchone()
-            if exists:
-                conn.execute(
-                    "DELETE FROM reading_list WHERE user_id = ? AND book_id = ?",
-                    (int(user_id), int(book_id)),
-                )
+            )
+            if cur.rowcount > 0:
                 return False
             conn.execute(
                 "INSERT INTO reading_list (user_id, book_id, status, added_at) VALUES (?, ?, 'want_to_read', ?)",

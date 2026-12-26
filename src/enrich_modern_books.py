@@ -1,13 +1,13 @@
 """
-Modern Bestsellers Catalog Enrichment (2014–2025) — Demonstrates Item Cold-Start Handling.
+Contemporary Bestsellers Catalog Enrichment (1998–2024) — Demonstrates Item Cold-Start Handling.
 
 Goodbooks-10k was published in 2017, so iconic post-2017 titles (e.g., Atomic Habits,
 The Psychology of Money, Can't Hurt Me, Project Hail Mary, The Silent Patient) are absent
 from the original static CSV.
 
 This script:
-1. Appends 55 curated modern bestsellers (book_id 10001..10055) with real ISBN-13 cover URLs,
-   canonical genres, and rich topical tags to books_clean.csv and SQLite.
+1. Appends 97 curated contemporary bestsellers (book_id 10001..10097, spanning 1998–2024)
+   with real ISBN-13 cover URLs, canonical genres, and rich topical tags to books_clean.csv and SQLite.
 2. Refits the Scikit-learn Content-Based TF-IDF model (models/saved/content_based.joblib)
    over the expanded catalog so these new-item Cold-Start books immediately appear in
    Search, Similar Books, Hybrid For-You recommendations, and Explore New Genres.
@@ -430,7 +430,7 @@ MODERN_BOOKS = [
         "9780385547345",
     ),
 
-    # --- Additional Iconic Modern Bestsellers (2014–2025) Across Every Genre ---
+    # --- Additional Iconic Contemporary Bestsellers (1998–2024) Across Every Genre ---
     (
         "The Let Them Theory: A Life-Changing Tool That Millions of People Can't Stop Talking About",
         "Mel Robbins", 2024, 4.25, 240000,

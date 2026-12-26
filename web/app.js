@@ -11,9 +11,14 @@ const state = {
   showAllGenres: false,
   demoUsers: [],
   user: null,
+  sessionGen: 0,             // incremented on login/logout/demo switch to reject stale responses
   activeView: "for-you",
   algorithm: "hybrid",
   forYouGenre: "All Genres",
+  forYouReqId: 0,
+  exploreReqId: 0,
+  shelfReqId: 0,
+  similarReqId: 0,
   browseQuery: "",
   browseGenre: "All Genres",
   browseSort: "popular",
@@ -32,6 +37,25 @@ const state = {
   drawerBookId: null,
   drawerReturnFocusEl: null,
 };
+
+function bumpSession() {
+  state.sessionGen += 1;
+  state.forYouReqId += 1;
+  state.exploreReqId += 1;
+  state.shelfReqId += 1;
+  state.similarReqId += 1;
+  clearPersonalizedCache();
+}
+
+function isAnyDialogOpen() {
+  const drawer = document.getElementById("book-drawer");
+  if (drawer && !drawer.hidden) return true;
+  const modals = document.querySelectorAll(".modal-backdrop");
+  for (const m of modals) {
+    if (!m.hidden) return true;
+  }
+  return false;
+}
 
 // ---------------------------------------------------------------------------
 // API, Formatting & Error Helpers
@@ -100,7 +124,7 @@ function applyTheme(themeName) {
   });
 }
 
-function applyResearchMode(enabled) {
+function applyResearchMode(enabled, opts = { reload: true }) {
   state.researchMode = Boolean(enabled);
   localStorage.setItem("folio_research_mode", state.researchMode ? "1" : "0");
 
@@ -125,12 +149,23 @@ function applyResearchMode(enabled) {
       syncAlgoButtons();
     }
     if (state.activeView === "results" || state.activeView === "similar") {
-      switchView("for-you");
+      if (opts.reload !== false) switchView("for-you");
       return;
     }
   }
+
+  if (state.drawerBookId && state.bookMeta.has(state.drawerBookId)) {
+    renderDrawerContent(state.bookMeta.get(state.drawerBookId));
+  }
+
+  if (opts.reload === false) return;
+
   if (state.activeView === "for-you" && state.user) {
     loadForYou({ preserveScroll: true });
+  } else if (state.activeView === "explore" && state.user) {
+    loadExplore({ preserveScroll: true });
+  } else if (state.activeView === "similar") {
+    loadSimilarForBook(state.selectedSeedBookId, { preserveScroll: true });
   }
 }
 
@@ -266,18 +301,21 @@ function renderStarRater(bookId, bookTitle, currentRating, size = 15) {
 }
 
 function formatScoreBadge(book, algoKey) {
-  // Only show technical scores in Research mode (except user's own rating badge)
-  if (!state.researchMode) return "";
-  if ((algoKey === "tf_ncf" || algoKey === "svd") && book.predicted_rating != null) {
-    return `est. ${Number(book.predicted_rating).toFixed(1)}/5`;
+  // Only show technical scores in Research mode; clearly distinguish CF star estimates from rank scores
+  if (!state.researchMode) return null;
+  if (algoKey === "tf_ncf" && book.predicted_rating != null) {
+    return { text: `Neural est. ${Number(book.predicted_rating).toFixed(1)}/5`, kind: "est" };
+  }
+  if (algoKey === "svd" && book.predicted_rating != null) {
+    return { text: `SVD est. ${Number(book.predicted_rating).toFixed(1)}/5`, kind: "est" };
   }
   if (algoKey === "hybrid" && book.predicted_rating != null) {
-    return `est. ${Number(book.predicted_rating).toFixed(1)}/5`;
+    return { text: `CF est. ${Number(book.predicted_rating).toFixed(1)}/5`, kind: "est" };
   }
   if (book.relative_score != null) {
-    return `rel. ${Math.round(book.relative_score)}%`;
+    return { text: `Rank ${Math.round(book.relative_score)}%`, kind: "rank" };
   }
-  return "";
+  return null;
 }
 
 function renderBookItem(book, opts = {}) {
@@ -288,16 +326,19 @@ function renderBookItem(book, opts = {}) {
   const avg = Number(book.average_rating || 4.0).toFixed(2);
   const userRating = state.user?.ratings_map?.[String(bid)] || 0;
   const isSaved = (state.user?.reading_list_ids || []).includes(bid);
-  const badgeText = opts.badge || "";
+  const rawBadge = opts.badge || null;
+  const badgeObj = typeof rawBadge === "string"
+    ? (rawBadge ? { text: rawBadge, kind: "rank" } : null)
+    : rawBadge;
 
   return `
-    <article class="book-item">
+    <article class="book-item" data-book-card="${bid}">
       <button type="button" class="book-cover-trigger" data-open-book="${bid}" aria-label="View details for ${title}">
         <div class="book-cover-frame">
           ${renderCoverArt(book)}
         </div>
-        ${badgeText ? `<span class="book-match-tag">${escapeHtml(badgeText)}</span>` : ""}
       </button>
+      ${badgeObj ? `<div class="book-badge-line"><span class="book-badge-pill${badgeObj.kind === "rank" ? " is-rank" : ""}">${escapeHtml(badgeObj.text)}</span></div>` : ""}
       <button type="button" class="book-title-btn" data-open-book="${bid}">
         <h3 class="book-title" title="${title}">${title}</h3>
       </button>
@@ -351,8 +392,7 @@ function renderSpotlightBook(book, algoKey) {
       </button>
       <div>
         <div class="spotlight-kicker">
-          ${scorePill ? `<span class="match-pill">${escapeHtml(scorePill)}</span>` : `<span class="match-pill">Top pick</span>`}
-          <span class="spotlight-tag">${scorePill ? "Top pick for you" : "Picked for your shelf"}</span>
+          ${scorePill ? `<span class="match-pill">${escapeHtml(scorePill.text)}</span><span class="spotlight-tag">Top pick</span>` : `<span class="match-pill">Top pick</span>`}
         </div>
         <button type="button" class="spotlight-title-btn" data-open-book="${bid}">
           <h2 class="spotlight-title">${title}</h2>
@@ -429,7 +469,7 @@ function renderDrawerContent(book) {
       <div class="drawer-stats-row">
         <span class="rating-pill" title="Catalog community average">${solidStarSvg(14)} ${avg} catalog avg</span>
         <span class="genre-tag">${escapeHtml(votes)}</span>
-        ${state.researchMode && personal.predicted_rating != null ? `<span class="match-pill">est. ${Number(personal.predicted_rating).toFixed(1)}/5</span>` : ""}
+        ${state.researchMode && personal.predicted_rating != null ? `<span class="match-pill">${state.algorithm === "hybrid" ? "CF est." : state.algorithm === "svd" ? "SVD est." : "Neural est."} ${Number(personal.predicted_rating).toFixed(1)}/5</span>` : ""}
       </div>
     </div>
 
@@ -449,7 +489,7 @@ function renderDrawerContent(book) {
             ${bookmarkSvg(isSaved)}
             <span>${isSaved ? "Saved to shelf" : "Save to reading list"}</span>
           </button>` : `<button type="button" class="btn btn-primary" id="drawer-signin-btn">Sign in to save</button>`}
-        <button type="button" class="btn btn-secondary" data-find-similar="${bid}">Find similar books</button>
+        ${state.researchMode ? `<button type="button" class="btn btn-secondary" data-find-similar="${bid}">Find similar books</button>` : ""}
       </div>
 
       ${genres.length ? `
@@ -472,13 +512,32 @@ function renderDrawerContent(book) {
 function closeBookDrawer() {
   const drawer = document.getElementById("book-drawer");
   if (drawer.hidden) return;
+  const closedBid = state.drawerBookId;
   drawer.hidden = true;
   document.body.style.overflow = "";
   state.drawerBookId = null;
-  if (state.drawerReturnFocusEl && typeof state.drawerReturnFocusEl.focus === "function") {
-    state.drawerReturnFocusEl.focus();
-  }
+
+  const target = state.drawerReturnFocusEl;
   state.drawerReturnFocusEl = null;
+
+  if (target && target.isConnected && typeof target.focus === "function") {
+    target.focus();
+    return;
+  }
+  // If background list re-rendered while drawer was open, re-locate opener by book ID or active heading
+  const activeSec = document.querySelector(".view.is-active");
+  const fallbackOpener = closedBid != null && activeSec
+    ? activeSec.querySelector(`[data-open-book="${closedBid}"]`)
+    : null;
+  if (fallbackOpener) {
+    fallbackOpener.focus();
+  } else {
+    const heading = activeSec?.querySelector("h1");
+    if (heading) {
+      heading.setAttribute("tabindex", "-1");
+      heading.focus();
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -525,13 +584,20 @@ function updateHeaderReader() {
 }
 
 function updateStageTrack(stage) {
+  const label1 = document.getElementById("stage-1-label");
+  if (label1) {
+    label1.textContent = stage === "content_only" ? "Content only" : "Genre profile";
+  }
+  const normalized = stage === "content_only" ? "cold_start" : stage;
   const order = ["cold_start", "warm_up", "full_hybrid"];
-  const activeIdx = order.indexOf(stage);
+  const activeIdx = normalized ? order.indexOf(normalized) : -1;
   document.querySelectorAll("#stage-track .stage-item").forEach((el) => {
     const idx = order.indexOf(el.dataset.stage);
     el.classList.remove("is-done", "is-current");
-    if (idx < activeIdx) el.classList.add("is-done");
-    if (idx === activeIdx) el.classList.add("is-current");
+    if (activeIdx >= 0) {
+      if (idx < activeIdx) el.classList.add("is-done");
+      if (idx === activeIdx) el.classList.add("is-current");
+    }
   });
 }
 
@@ -580,7 +646,11 @@ async function loadForYou(opts = {}) {
   const scrollY = opts.preserveScroll ? window.scrollY : null;
   hideErrorBanner();
 
+  const gen = state.sessionGen;
+  const reqId = ++state.forYouReqId;
+
   if (!state.user) {
+    updateStageTrack(null);
     document.getElementById("foryou-heading").textContent = "Personalized book discovery";
     document.getElementById("foryou-strategy").textContent = "Sign in or create a free reader account to receive personalized recommendations, rate books, and save a reading list.";
     document.getElementById("cold-start-callout").hidden = true;
@@ -597,31 +667,57 @@ async function loadForYou(opts = {}) {
     return;
   }
 
+  const reqUid = state.user.user_id;
+  const reqAlgo = state.algorithm;
+  const reqGenre = state.forYouGenre;
+
   try {
     const params = new URLSearchParams({
-      algorithm: state.algorithm,
-      genre: state.forYouGenre,
+      algorithm: reqAlgo,
+      genre: reqGenre,
       limit: "16",
     });
     const data = await api(`/api/recommendations?${params}`);
+
+    // P0.1 Guard: ignore delayed responses from an older session, reader, algorithm, or filter
+    if (
+      gen !== state.sessionGen ||
+      reqId !== state.forYouReqId ||
+      !state.user ||
+      state.user.user_id !== reqUid ||
+      state.algorithm !== reqAlgo ||
+      state.forYouGenre !== reqGenre
+    ) {
+      return;
+    }
+
     state.user = data.user;
     clearPersonalizedCache();
     cacheBooks(data.books, true);
     updateHeaderReader();
 
     const firstName = state.user.display_name.split("(")[0].trim();
+    const hasGenres = (state.user.favorite_genres || []).length > 0;
     document.getElementById("foryou-heading").textContent = `Picked for ${firstName}`;
     document.getElementById("foryou-strategy").textContent = state.researchMode
       ? data.strategy_note
       : state.user.ratings_count === 0
-        ? "Tailored from your chosen favorite genres. Rate a few books to refine your recommendations."
+        ? (hasGenres
+          ? "Tailored from your chosen favorite genres. Rate a few books to refine your recommendations."
+          : "Well-rated picks across the catalog. Choose favorite genres or rate books to personalize.")
         : "Personalized picks tailored from your book ratings and reading preferences.";
 
     updateStageTrack(state.user.ai_mode.stage);
-    document.getElementById("cold-start-callout").hidden = state.user.ratings_count > 0;
+    const callout = document.getElementById("cold-start-callout");
+    callout.hidden = state.user.ratings_count > 0;
+    if (!callout.hidden) {
+      callout.innerHTML = hasGenres
+        ? `<p><strong>New reader mode.</strong> These picks come from your chosen favorite genres. Rate any book you have read to personalize your shelf further.</p>`
+        : `<p><strong>New reader mode.</strong> Showing top-rated catalog picks. Choose favorite genres on My shelf or rate any book to personalize.</p>`;
+    }
 
     const [topPick, ...rest] = data.books;
-    renderSpotlightBook(topPick, state.algorithm);
+    renderSpotlightBook(topPick, reqAlgo);
 
     const countEl = document.getElementById("foryou-count");
     countEl.textContent = rest.length ? `${rest.length} titles` : "";
@@ -631,13 +727,31 @@ async function loadForYou(opts = {}) {
       grid.innerHTML = `<div class="empty-state">No additional titles for this filter.</div>`;
     } else {
       grid.innerHTML = rest
-        .map((b) => renderBookItem(b, { badge: formatScoreBadge(b, state.algorithm) }))
+        .map((b) => renderBookItem(b, { badge: formatScoreBadge(b, reqAlgo) }))
         .join("");
     }
     if (scrollY !== null) window.scrollTo({ top: scrollY, behavior: "instant" });
   } catch (err) {
+    if (gen !== state.sessionGen || reqId !== state.forYouReqId) return;
     showErrorBanner(err.message);
   }
+}
+
+function rerenderBrowseCardsInPlace() {
+  const grid = document.getElementById("browse-grid");
+  if (!state.browseItems.length) {
+    grid.innerHTML = `<div class="empty-state">No books matched your search. Try an author name or broader term.</div>`;
+  } else {
+    grid.innerHTML = state.browseItems
+      .map((b) => {
+        const r = state.user?.ratings_map?.[String(b.book_id)];
+        return renderBookItem(b, { badge: r ? { text: `Rated ${r}/5`, kind: "est" } : null });
+      })
+      .join("");
+  }
+  document.getElementById("browse-total-note").textContent =
+    `Showing ${state.browseItems.length} of ${state.browseTotalMatches.toLocaleString()} matching books`;
+  document.getElementById("browse-load-more-wrap").hidden = !state.browseHasMore;
 }
 
 async function loadBrowse(append = false) {
@@ -672,34 +786,25 @@ async function loadBrowse(append = false) {
     } else {
       statusEl.textContent = state.browseSort === "newest" ? "Newest books in catalog" : state.browseSort === "rating" ? "Highest rated books" : "Most-read books";
     }
-    document.getElementById("browse-total-note").textContent =
-      `Showing ${state.browseItems.length} of ${state.browseTotalMatches.toLocaleString()} matching books`;
-
-    const grid = document.getElementById("browse-grid");
-    if (!state.browseItems.length) {
-      grid.innerHTML = `<div class="empty-state">No books matched your search. Try an author name or broader term.</div>`;
-    } else {
-      grid.innerHTML = state.browseItems
-        .map((b) => {
-          const r = state.user?.ratings_map?.[String(b.book_id)];
-          return renderBookItem(b, { badge: r ? `Rated ${r}/5` : "" });
-        })
-        .join("");
-    }
-    document.getElementById("browse-load-more-wrap").hidden = !state.browseHasMore;
+    rerenderBrowseCardsInPlace();
   } catch (err) {
+    if (seq !== state.browseSeq) return;
     showErrorBanner(err.message);
   }
 }
 
 async function searchSimilarSeeds(query) {
+  const reqId = ++state.similarReqId;
   try {
     const data = await api(`/api/books/search?q=${encodeURIComponent(query)}&limit=20`);
+    if (reqId !== state.similarReqId) return;
     cacheBooks(data.books, false);
     state.similarMatches = data.books;
     const select = document.getElementById("similar-book-select");
     if (!data.books.length) {
       select.innerHTML = `<option value="">No matching books found</option>`;
+      document.getElementById("seed-book-panel").innerHTML = `<div class="empty-state">No catalog book matched "${escapeHtml(query)}". Try another title or author.</div>`;
+      document.getElementById("similar-grid").innerHTML = "";
       return;
     }
     select.innerHTML = data.books
@@ -708,6 +813,7 @@ async function searchSimilarSeeds(query) {
     state.selectedSeedBookId = data.books[0].book_id;
     await loadSimilarForBook(state.selectedSeedBookId);
   } catch (err) {
+    if (reqId !== state.similarReqId) return;
     showErrorBanner(err.message);
   }
 }
@@ -715,9 +821,11 @@ async function searchSimilarSeeds(query) {
 async function loadSimilarForBook(bookId, opts = {}) {
   if (!bookId) return;
   const scrollY = opts.preserveScroll ? window.scrollY : null;
+  const reqId = ++state.similarReqId;
   hideErrorBanner();
   try {
     const data = await api(`/api/books/${bookId}/similar?limit=10`);
+    if (reqId !== state.similarReqId) return;
     cacheBooks([data.seed, ...data.books], false);
     const s = data.seed;
     const yearStr = formatYear(s.original_publication_year);
@@ -745,10 +853,11 @@ async function loadSimilarForBook(bookId, opts = {}) {
 
     const grid = document.getElementById("similar-grid");
     grid.innerHTML = data.books
-      .map((b) => renderBookItem(b, { badge: state.researchMode ? `sim. ${Math.round(b.similarity_pct)}%` : "" }))
+      .map((b) => renderBookItem(b, { badge: state.researchMode ? { text: `Similarity ${Math.round(b.similarity_pct)}%`, kind: "rank" } : null }))
       .join("");
     if (scrollY !== null) window.scrollTo({ top: scrollY, behavior: "instant" });
   } catch (err) {
+    if (reqId !== state.similarReqId) return;
     showErrorBanner(err.message);
   }
 }
@@ -756,13 +865,19 @@ async function loadSimilarForBook(bookId, opts = {}) {
 async function loadExplore(opts = {}) {
   const scrollY = opts.preserveScroll ? window.scrollY : null;
   hideErrorBanner();
+  const gen = state.sessionGen;
+  const reqId = ++state.exploreReqId;
+
   if (!state.user) {
     document.getElementById("genre-bridge-bar").innerHTML = "";
     document.getElementById("explore-grid").innerHTML = `<div class="empty-state">Sign in to discover acclaimed books outside your current reading genres.</div>`;
     return;
   }
+  const reqUid = state.user.user_id;
   try {
     const data = await api(`/api/explore?limit=10`);
+    if (gen !== state.sessionGen || reqId !== state.exploreReqId || !state.user || state.user.user_id !== reqUid) return;
+
     cacheBooks(data.books, true);
     const bar = document.getElementById("genre-bridge-bar");
     const knownHtml = data.known_genres.length
@@ -788,11 +903,12 @@ async function loadExplore(opts = {}) {
       grid.innerHTML = `<div class="empty-state">You have explored every primary genre in the catalog.</div>`;
     } else {
       grid.innerHTML = data.books
-        .map((b) => renderBookItem(b, { badge: state.researchMode ? `${Math.round(b.bridge_score)}% bridge` : b.primary_genre }))
+        .map((b) => renderBookItem(b, { badge: state.researchMode ? { text: `Bridge ${Math.round(b.bridge_score)}%`, kind: "rank" } : { text: b.primary_genre, kind: "rank" } }))
         .join("");
     }
     if (scrollY !== null) window.scrollTo({ top: scrollY, behavior: "instant" });
   } catch (err) {
+    if (gen !== state.sessionGen || reqId !== state.exploreReqId) return;
     showErrorBanner(err.message);
   }
 }
@@ -800,7 +916,12 @@ async function loadExplore(opts = {}) {
 async function loadShelf(opts = {}) {
   const scrollY = opts.preserveScroll ? window.scrollY : null;
   hideErrorBanner();
+  const gen = state.sessionGen;
+  const reqId = ++state.shelfReqId;
+  const genreActions = document.getElementById("shelf-genre-actions");
+
   if (!state.user) {
+    if (genreActions) genreActions.hidden = true;
     document.getElementById("shelf-heading").textContent = "Your reading shelf";
     document.getElementById("profile-genre-pills").innerHTML = `<p class="muted-note">Sign in to manage your favorite genres and personal shelf.</p>`;
     document.getElementById("reading-list-container").innerHTML = "";
@@ -809,8 +930,12 @@ async function loadShelf(opts = {}) {
     document.getElementById("rated-books-count").textContent = "";
     return;
   }
+  if (genreActions) genreActions.hidden = false;
+  const reqUid = state.user.user_id;
   try {
-    const data = await api(`/api/user/${state.user.user_id}`);
+    const data = await api(`/api/user/${reqUid}`);
+    if (gen !== state.sessionGen || reqId !== state.shelfReqId || !state.user || state.user.user_id !== reqUid) return;
+
     state.user = data.user;
     updateHeaderReader();
 
@@ -886,6 +1011,7 @@ async function loadShelf(opts = {}) {
     }
     if (scrollY !== null) window.scrollTo({ top: scrollY, behavior: "instant" });
   } catch (err) {
+    if (gen !== state.sessionGen || reqId !== state.shelfReqId) return;
     showErrorBanner(err.message);
   }
 }
@@ -895,36 +1021,79 @@ async function loadEvaluation() {
   hideErrorBanner();
   try {
     const data = await api("/api/evaluation");
+    const unavailEl = document.getElementById("eval-unavailable");
+    const contentWrap = document.getElementById("eval-content-wrap");
+    if (data.available === false) {
+      if (unavailEl) unavailEl.hidden = false;
+      if (contentWrap) contentWrap.hidden = true;
+      return;
+    }
+    if (unavailEl) unavailEl.hidden = true;
+    if (contentWrap) contentWrap.hidden = false;
+
     const stats = data.dataset_stats || {};
     const ev = data.evaluation || {};
 
     const totalCatalog = stats.enriched_catalog_books_count || stats.catalog_books_count || 1497;
     const kpiEl = document.getElementById("eval-kpi-strip");
     kpiEl.innerHTML = `
-      <div class="kpi-cell"><span class="kpi-value">${Number(totalCatalog).toLocaleString()}</span><span class="kpi-label">Curated iconic & modern books</span></div>
+      <div class="kpi-cell"><span class="kpi-value">${Number(totalCatalog).toLocaleString()}</span><span class="kpi-label">Curated serving catalog</span></div>
       <div class="kpi-cell"><span class="kpi-value">${Number(stats.train_ratings_count || 0).toLocaleString()}</span><span class="kpi-label">Training ratings (80%)</span></div>
       <div class="kpi-cell"><span class="kpi-value">${Number(stats.test_ratings_count || 0).toLocaleString()}</span><span class="kpi-label">Held-out test ratings (20%)</span></div>
       <div class="kpi-cell"><span class="kpi-value">${stats.matrix_sparsity_pct || 0}%</span><span class="kpi-label">Interaction matrix sparsity</span></div>
     `;
 
     const proto = ev.evaluation_protocol || {};
+    const candRange = proto.unseen_candidates_min && proto.unseen_candidates_max
+      ? `${proto.unseen_candidates_min.toLocaleString()}–${proto.unseen_candidates_max.toLocaleString()} unseen/reader`
+      : `unseen titles from ${proto.cf_pool_size || 1385}-book CF catalog`;
     document.getElementById("eval-protocol-note").textContent =
-      `Top-${proto.top_k || 10} across ${proto.ranking_users_sampled || 400} readers (all ${proto.cf_pool_size || 1385} CF books)`;
+      `Top-${proto.top_k || 10}, ${proto.ranking_users_sampled || 400} readers (${candRange})`;
 
     const modelsObj = ev.models || {};
+    const ratingEstObj = ev.rating_estimators || {};
     const entries = Object.entries(modelsObj);
     if (entries.length) {
-      const minRmse = Math.min(...entries.map(([, m]) => m.rmse));
-      const minMae = Math.min(...entries.map(([, m]) => m.mae));
+      const allRmses = [
+        ...entries.map(([, m]) => m.rmse),
+        ...(ratingEstObj["User + Item Biases"] ? [ratingEstObj["User + Item Biases"].rmse] : []),
+      ];
+      const allMaes = [
+        ...entries.map(([, m]) => m.mae),
+        ...(ratingEstObj["User + Item Biases"] ? [ratingEstObj["User + Item Biases"].mae] : []),
+      ];
+      const minRmse = Math.min(...allRmses);
+      const minMae = Math.min(...allMaes);
       const maxP10 = Math.max(...entries.map(([, m]) => m.precision_at_10));
       const maxR10 = Math.max(...entries.map(([, m]) => m.recall_at_10));
       const maxN10 = Math.max(...entries.map(([, m]) => m.ndcg_at_10));
       const maxCov = Math.max(...entries.map(([, m]) => m.catalog_coverage_pct));
 
+      const orderedRows = [];
+      for (const [name, m] of entries) {
+        orderedRows.push({ name, m, ratingOnly: false });
+        if (name === "Popularity Baseline" && ratingEstObj["User + Item Biases"]) {
+          orderedRows.push({ name: "User + Item Biases (control)", m: ratingEstObj["User + Item Biases"], ratingOnly: true });
+        }
+      }
+
       const tbody = document.querySelector("#eval-metrics-table tbody");
-      tbody.innerHTML = entries
-        .map(([name, m]) => {
+      tbody.innerHTML = orderedRows
+        .map(({ name, m, ratingOnly }) => {
           const isHybrid = name.toLowerCase().includes("hybrid");
+          if (ratingOnly) {
+            return `
+              <tr>
+                <td>${escapeHtml(name)}</td>
+                <td class="num${m.rmse === minRmse ? " is-best" : ""}">${m.rmse.toFixed(4)}</td>
+                <td class="num${m.mae === minMae ? " is-best" : ""}">${m.mae.toFixed(4)}</td>
+                <td class="num">—</td>
+                <td class="num">—</td>
+                <td class="num">—</td>
+                <td class="num">—</td>
+                <td class="num">—</td>
+              </tr>`;
+          }
           return `
             <tr class="${isHybrid ? "is-hybrid" : ""}">
               <td>${escapeHtml(name)}</td>
@@ -939,6 +1108,27 @@ async function loadEvaluation() {
           `;
         })
         .join("");
+    }
+
+    // 2-row offline warm-profile simulation comparison (without user-ID lookup)
+    const warmObj = ev.warm_profile_simulation_k10 || null;
+    const warmPanel = document.getElementById("eval-warm-panel");
+    if (warmObj && warmPanel) {
+      const warmEntries = Object.entries(warmObj);
+      if (warmEntries.length) {
+        warmPanel.hidden = false;
+        document.querySelector("#eval-warm-table tbody").innerHTML = warmEntries
+          .map(([label, r]) => `
+            <tr class="${label.toLowerCase().includes("hybrid") ? "is-hybrid" : ""}">
+              <td>${escapeHtml(label)}</td>
+              <td class="num">${Number(r.precision).toFixed(4)}</td>
+              <td class="num">${Number(r.recall).toFixed(4)}</td>
+              <td class="num">${Number(r.ndcg).toFixed(4)}</td>
+              <td class="num">${Number(r.coverage_pct).toFixed(1)}%</td>
+              <td class="num">${Number(r.avg_genres).toFixed(2)}</td>
+            </tr>`)
+          .join("");
+      }
     }
 
     const bench = data.research_benchmarks || {};
@@ -1016,9 +1206,17 @@ async function switchView(viewName, opts = {}) {
   }
 
   if (viewName === "for-you") await loadForYou(opts);
-  else if (viewName === "browse") await loadBrowse(false);
-  else if (viewName === "similar") {
-    if (!state.similarMatches.length) {
+  else if (viewName === "browse") {
+    if (opts.keepBrowsePage && state.browseItems.length) {
+      rerenderBrowseCardsInPlace();
+    } else {
+      await loadBrowse(false);
+    }
+  } else if (viewName === "similar") {
+    if (opts.seedBookId) {
+      state.selectedSeedBookId = opts.seedBookId;
+      await loadSimilarForBook(opts.seedBookId, opts);
+    } else if (!state.similarMatches.length) {
       await searchSimilarSeeds(document.getElementById("similar-search-input").value || "Atomic Habits");
     } else {
       await loadSimilarForBook(state.selectedSeedBookId, opts);
@@ -1029,11 +1227,14 @@ async function switchView(viewName, opts = {}) {
 }
 
 async function switchDemoReader(username) {
+  bumpSession();
+  const gen = state.sessionGen;
   try {
     const res = await api("/api/demo/switch", {
       method: "POST",
       body: JSON.stringify({ username }),
     });
+    if (gen !== state.sessionGen) return;
     state.user = res.user;
     clearPersonalizedCache();
     updateHeaderReader();
@@ -1041,6 +1242,7 @@ async function switchDemoReader(username) {
     showToast(`Switched to ${state.user.display_name.split("(")[0].trim()}`);
     await switchView(state.activeView);
   } catch (err) {
+    if (gen !== state.sessionGen) return;
     showErrorBanner(err.message);
   }
 }
@@ -1120,6 +1322,7 @@ function bindEvents() {
   let searchTimer = null;
   document.getElementById("browse-search-input").addEventListener("input", (e) => {
     state.browseQuery = e.target.value;
+    state.browseSeq += 1; // immediately invalidate any in-flight older browse request
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => loadBrowse(false), 220);
   });
@@ -1163,11 +1366,19 @@ function bindEvents() {
   document.getElementById("open-register-btn").addEventListener("click", openRegisterModal);
   document.getElementById("open-login-btn").addEventListener("click", openLoginModal);
   document.getElementById("logout-btn").addEventListener("click", async () => {
-    await api("/api/auth/logout", { method: "POST" });
+    bumpSession();
+    const gen = state.sessionGen;
     state.user = null;
-    clearPersonalizedCache();
+    updateStageTrack(null);
+    closeBookDrawer();
     closePopover();
     updateHeaderReader();
+    try {
+      await api("/api/auth/logout", { method: "POST" });
+    } catch {
+      // keep signed-out UI even if network hiccups
+    }
+    if (gen !== state.sessionGen) return;
     showToast("Signed out");
     await switchView("for-you");
   });
@@ -1187,8 +1398,8 @@ function bindEvents() {
           favorite_genres: Array.from(state.registerSelectedGenres),
         }),
       });
+      bumpSession();
       state.user = res.user;
-      clearPersonalizedCache();
       document.getElementById("register-modal").hidden = true;
       e.target.reset();
       updateHeaderReader();
@@ -1213,8 +1424,8 @@ function bindEvents() {
           password: fd.get("password"),
         }),
       });
+      bumpSession();
       state.user = res.user;
-      clearPersonalizedCache();
       document.getElementById("login-modal").hidden = true;
       e.target.reset();
       updateHeaderReader();
@@ -1228,16 +1439,20 @@ function bindEvents() {
 
   document.getElementById("save-genres-btn").addEventListener("click", async () => {
     if (!state.user) return;
+    const gen = state.sessionGen;
+    const reqUid = state.user.user_id;
     try {
-      const res = await api(`/api/user/${state.user.user_id}/genres`, {
+      const res = await api(`/api/user/${reqUid}/genres`, {
         method: "PUT",
         body: JSON.stringify({ favorite_genres: Array.from(state.profileSelectedGenres) }),
       });
+      if (gen !== state.sessionGen || !state.user || state.user.user_id !== reqUid) return;
       state.user = res.user;
       clearPersonalizedCache();
       updateHeaderReader();
       showToast("Preferences saved");
     } catch (err) {
+      if (gen !== state.sessionGen) return;
       showErrorBanner(err.message);
     }
   });
@@ -1298,16 +1513,17 @@ function bindEvents() {
     }
 
     const findSimBtn = e.target.closest("[data-find-similar]");
-    if (findSimBtn) {
+    if (findSimBtn && state.researchMode) {
       const bid = Number(findSimBtn.dataset.findSimilar);
       const book = state.bookMeta.get(bid);
       closeBookDrawer();
       if (book) {
         document.getElementById("similar-search-input").value = book.title;
+        const select = document.getElementById("similar-book-select");
+        select.innerHTML = `<option value="${book.book_id}">${escapeHtml(book.title)} — ${escapeHtml(book.authors)}</option>`;
+        state.similarMatches = [book];
       }
-      state.selectedSeedBookId = bid;
-      await switchView("similar");
-      await loadSimilarForBook(bid);
+      await switchView("similar", { seedBookId: bid });
       return;
     }
 
@@ -1326,21 +1542,43 @@ function bindEvents() {
     if (starBtn && state.user) {
       const bookId = Number(starBtn.dataset.rateBook);
       const stars = Number(starBtn.dataset.stars);
+      const inDrawer = Boolean(starBtn.closest("#book-drawer"));
+      const gen = state.sessionGen;
+      const reqUid = state.user.user_id;
+      starBtn.disabled = true;
       try {
-        const res = await api(`/api/user/${state.user.user_id}/ratings`, {
+        const res = await api(`/api/user/${reqUid}/ratings`, {
           method: "POST",
           body: JSON.stringify({ book_id: bookId, rating: stars }),
         });
+        if (gen !== state.sessionGen || !state.user || state.user.user_id !== reqUid) return;
         state.user = res.user;
         clearPersonalizedCache();
         updateHeaderReader();
         showToast(`Rated ${stars} stars — recommendations updated`);
         if (state.drawerBookId === bookId && state.bookMeta.has(bookId)) {
           renderDrawerContent(state.bookMeta.get(bookId));
+          if (inDrawer) {
+            document.querySelector(`#book-drawer [data-rate-book="${bookId}"][data-stars="${stars}"]`)?.focus();
+          }
         }
-        await switchView(state.activeView, { preserveScroll: true });
+        await switchView(state.activeView, { preserveScroll: true, keepBrowsePage: true });
+        if (!inDrawer) {
+          const matchingStar = document.querySelector(`.view.is-active [data-rate-book="${bookId}"][data-stars="${stars}"]`);
+          if (matchingStar) matchingStar.focus();
+          else {
+            const h1 = document.querySelector(".view.is-active h1");
+            if (h1) {
+              h1.setAttribute("tabindex", "-1");
+              h1.focus();
+            }
+          }
+        }
       } catch (err) {
+        if (gen !== state.sessionGen) return;
         showErrorBanner(err.message);
+      } finally {
+        starBtn.disabled = false;
       }
       return;
     }
@@ -1348,16 +1586,30 @@ function bindEvents() {
     const shelfBtn = e.target.closest("[data-toggle-shelf]");
     if (shelfBtn && state.user) {
       const bookId = Number(shelfBtn.dataset.toggleShelf);
+      const inDrawer = Boolean(shelfBtn.closest("#book-drawer"));
+      const gen = state.sessionGen;
+      const reqUid = state.user.user_id;
+      shelfBtn.disabled = true;
       try {
-        const res = await api(`/api/user/${state.user.user_id}/reading-list/${bookId}`, { method: "POST" });
+        const res = await api(`/api/user/${reqUid}/reading-list/${bookId}`, { method: "POST" });
+        if (gen !== state.sessionGen || !state.user || state.user.user_id !== reqUid) return;
         state.user = res.user;
         showToast(res.message);
         if (state.drawerBookId === bookId && state.bookMeta.has(bookId)) {
           renderDrawerContent(state.bookMeta.get(bookId));
+          if (inDrawer) {
+            document.querySelector(`#book-drawer [data-toggle-shelf="${bookId}"]`)?.focus();
+          }
         }
-        await switchView(state.activeView, { preserveScroll: true });
+        await switchView(state.activeView, { preserveScroll: true, keepBrowsePage: true });
+        if (!inDrawer) {
+          document.querySelector(`.view.is-active [data-toggle-shelf="${bookId}"]`)?.focus();
+        }
       } catch (err) {
+        if (gen !== state.sessionGen) return;
         showErrorBanner(err.message);
+      } finally {
+        shelfBtn.disabled = false;
       }
       return;
     }
@@ -1365,15 +1617,27 @@ function bindEvents() {
     const delBtn = e.target.closest("[data-delete-rating]");
     if (delBtn && state.user) {
       const bookId = Number(delBtn.dataset.deleteRating);
+      const gen = state.sessionGen;
+      const reqUid = state.user.user_id;
+      delBtn.disabled = true;
       try {
-        const res = await api(`/api/user/${state.user.user_id}/ratings/${bookId}`, { method: "DELETE" });
+        const res = await api(`/api/user/${reqUid}/ratings/${bookId}`, { method: "DELETE" });
+        if (gen !== state.sessionGen || !state.user || state.user.user_id !== reqUid) return;
         state.user = res.user;
         clearPersonalizedCache();
         updateHeaderReader();
         showToast("Rating removed");
         await loadShelf({ preserveScroll: true });
+        const nextBtn = document.querySelector("#ratings-history-list [data-delete-rating]") || document.getElementById("shelf-heading");
+        if (nextBtn) {
+          if (nextBtn.tagName === "H1") nextBtn.setAttribute("tabindex", "-1");
+          nextBtn.focus();
+        }
       } catch (err) {
+        if (gen !== state.sessionGen) return;
         showErrorBanner(err.message);
+      } finally {
+        delBtn.disabled = false;
       }
       return;
     }
@@ -1418,7 +1682,7 @@ function bindEvents() {
     }
   });
 
-  // Keyboard navigation: Escape closes dialogs, Focus Trap in Book Drawer, Ctrl+K jumps to Search
+  // Keyboard navigation: Escape closes dialogs, Focus Trap in Book Drawer, / or Ctrl+K jumps to Search (blocked while modal/drawer is open)
   document.addEventListener("keydown", async (e) => {
     const drawer = document.getElementById("book-drawer");
     if (e.key === "Tab" && !drawer.hidden) {
@@ -1441,7 +1705,14 @@ function bindEvents() {
       closePopover();
       closeBookDrawer();
       document.querySelectorAll(".modal-backdrop").forEach((m) => (m.hidden = true));
-    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      return;
+    }
+
+    // Block background search shortcuts whenever any modal or drawer is open
+    if (isAnyDialogOpen()) return;
+
+    const isInput = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName || "");
+    if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !isInput)) {
       e.preventDefault();
       await switchView("browse");
       document.getElementById("browse-search-input").focus();
@@ -1474,9 +1745,9 @@ async function init() {
     .join("")}`;
   document.getElementById("browse-genre-filter").innerHTML = genreOptions;
 
-  // Default Research Mode = OFF (clean consumer book app); restore if explicitly enabled
+  // Default Research Mode = OFF (clean consumer book app); restore without duplicate initial fetch
   const savedResearch = localStorage.getItem("folio_research_mode") === "1";
-  applyResearchMode(savedResearch);
+  applyResearchMode(savedResearch, { reload: false });
   updateHeaderReader();
   await switchView("for-you");
 }

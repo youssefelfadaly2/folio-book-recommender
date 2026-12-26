@@ -10,9 +10,14 @@
       20
     ],
     "relevant_threshold": 4.0,
-    "candidate_pool_type": "full_unseen_cf_pool",
+    "candidate_pool_type": "all_unseen_from_cf_catalog",
     "cf_pool_size": 1385,
-    "content_priors": "train_only"
+    "unseen_candidates_min": 1247,
+    "unseen_candidates_max": 1308,
+    "rating_error_clipping": "clipped_1_to_5",
+    "ranking_score_clipping": "unclipped_raw",
+    "content_priors": "train_only_base_1400",
+    "warm_profile_note": "Offline simulation of warm profiles (77\u2013138 training ratings) without user-ID lookup; distinct from brand-new user generalization."
   },
   "rating_estimators": {
     "Popularity Baseline": {
@@ -64,71 +69,91 @@
     "Collaborative (Sklearn SVD)": {
       "rmse": 0.8679,
       "mae": 0.6803,
-      "precision_at_10": 0.0795,
-      "recall_at_10": 0.0578,
-      "ndcg_at_10": 0.1127,
-      "catalog_coverage_pct": 6.06,
-      "avg_unique_genres_top10": 3.27,
-      "distinct_titles_top10": 84
+      "precision_at_10": 0.0758,
+      "recall_at_10": 0.056,
+      "ndcg_at_10": 0.1071,
+      "catalog_coverage_pct": 5.42,
+      "avg_unique_genres_top10": 3.19,
+      "distinct_titles_top10": 75
     },
     "Neural CF (TensorFlow)": {
       "rmse": 0.8598,
       "mae": 0.6691,
-      "precision_at_10": 0.0838,
-      "recall_at_10": 0.0594,
-      "ndcg_at_10": 0.1053,
-      "catalog_coverage_pct": 25.34,
-      "avg_unique_genres_top10": 4.06,
-      "distinct_titles_top10": 351
+      "precision_at_10": 0.079,
+      "recall_at_10": 0.0571,
+      "ndcg_at_10": 0.0981,
+      "catalog_coverage_pct": 25.56,
+      "avg_unique_genres_top10": 4.03,
+      "distinct_titles_top10": 354
     },
     "Hybrid AI System": {
       "rmse": 0.839,
       "mae": 0.6553,
-      "precision_at_10": 0.191,
-      "recall_at_10": 0.1343,
-      "ndcg_at_10": 0.2439,
-      "catalog_coverage_pct": 34.51,
+      "precision_at_10": 0.193,
+      "recall_at_10": 0.1355,
+      "ndcg_at_10": 0.2452,
+      "catalog_coverage_pct": 34.3,
       "avg_unique_genres_top10": 2.84,
-      "distinct_titles_top10": 478
+      "distinct_titles_top10": 475
+    }
+  },
+  "warm_profile_simulation_k10": {
+    "Content-Based (TF-IDF, profile)": {
+      "k": 10,
+      "precision": 0.1755,
+      "recall": 0.1226,
+      "ndcg": 0.215,
+      "coverage_pct": 44.48,
+      "avg_genres": 2.59,
+      "distinct_titles": 616
+    },
+    "Hybrid AI (warm profile, no user-ID lookup)": {
+      "k": 10,
+      "precision": 0.176,
+      "recall": 0.1228,
+      "ndcg": 0.2237,
+      "coverage_pct": 35.52,
+      "avg_genres": 2.76,
+      "distinct_titles": 492
     }
   },
   "topk_sensitivity": {
     "hybrid_offline": [
       {
         "k": 3,
-        "precision": 0.3425,
-        "recall": 0.0733,
-        "ndcg": 0.3651,
-        "coverage_pct": 16.53,
-        "avg_genres": 1.57,
-        "distinct_titles": 229
+        "precision": 0.3492,
+        "recall": 0.0745,
+        "ndcg": 0.3692,
+        "coverage_pct": 16.61,
+        "avg_genres": 1.59,
+        "distinct_titles": 230
       },
       {
         "k": 5,
-        "precision": 0.2735,
-        "recall": 0.0957,
-        "ndcg": 0.3111,
-        "coverage_pct": 24.12,
-        "avg_genres": 2.01,
-        "distinct_titles": 334
+        "precision": 0.274,
+        "recall": 0.0959,
+        "ndcg": 0.3114,
+        "coverage_pct": 24.04,
+        "avg_genres": 2.0,
+        "distinct_titles": 333
       },
       {
         "k": 10,
-        "precision": 0.191,
-        "recall": 0.1343,
-        "ndcg": 0.2439,
-        "coverage_pct": 34.51,
+        "precision": 0.193,
+        "recall": 0.1355,
+        "ndcg": 0.2452,
+        "coverage_pct": 34.3,
         "avg_genres": 2.84,
-        "distinct_titles": 478
+        "distinct_titles": 475
       },
       {
         "k": 20,
-        "precision": 0.1338,
-        "recall": 0.1858,
-        "ndcg": 0.2255,
-        "coverage_pct": 46.43,
-        "avg_genres": 4.11,
-        "distinct_titles": 643
+        "precision": 0.1343,
+        "recall": 0.1864,
+        "ndcg": 0.2261,
+        "coverage_pct": 46.71,
+        "avg_genres": 4.1,
+        "distinct_titles": 647
       }
     ],
     "content_offline": [

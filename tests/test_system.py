@@ -1,21 +1,25 @@
 """
-Automated Integration, ML Edge-Case & Session Security Tests for Folio.
+Automated Integration, ML Edge-Case, Input Validation & Session Security Tests for Folio.
 
 Verifies:
 1. SQLite foreign-key enforcement (`PRAGMA foreign_keys = 1`), zero orphan rows,
-   historical BCE year preservation, and seeded demo personas (incl. Warm-Up & Cold Start).
+   historical BCE year preservation, 260k PBKDF2 demo hashes + legacy 100k verification,
+   and seeded demo personas (incl. Warm-Up & Cold Start).
 2. Cold-Start recommendation mode (0 ratings -> genre-driven Content-Based).
-3. All-modern-books fallback (5 modern books outside CF matrix -> clean Content-Based fallback,
-   all 5 excluded, honest strategy label, no fabricated CF predictions).
+3. All-modern-books fallback (5 modern books outside CF matrix with BOTH a real UI genre
+   and an empty genre list -> clean Content-Only fallback, stage='content_only', all 5 excluded,
+   no fabricated CF predictions).
 4. Strict estimator attribution across all 5 algorithms (SVD returns SVD estimates,
    Content/Popular return NaN predicted_rating, Popular uses non-personal copy).
-5. Negative feedback protection (1-star dislike is never cited as "Similar to <book>").
-6. Item-to-Item Similar Books and Explore New Genres (zero known-genre leaks).
-7. Real HTTP 2-user session ownership isolation (401/403 enforcement, logout, input validation)
-   against a temporary local Starlette + Uvicorn server, with automatic DB cleanup.
+5. Negative feedback protection: direct seed-ID assertions for 1-star, 2-star, and mixed
+   like+dislike histories (disliked books are NEVER chosen as explanation seeds).
+6. Item-to-Item Similar Books (deterministic tie-break) and Explore New Genres (zero leaks).
+7. Real HTTP 2-user session ownership isolation (all 7 cross-user routes incl. DELETE -> 403,
+   logout -> 401, password login round-trip), strict JSON type/range validation (rejecting
+   fractional book_id 1.9, string rating "5", coerced creds, invalid genres atomically without
+   modifying stored profile), with automatic DB cleanup.
 """
 
-import math
 import secrets
 import socket
 import sys
@@ -31,7 +35,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.config import MODELS_DIR
-from src.database import BookDatabase
+from src.database import BookDatabase, _hash_password, _verify_password
 from src.models.content_based import ContentBasedRecommender
 from src.models.collaborative_svd import SVDCollaborativeRecommender
 from src.models.collaborative_tf import NeuralCollaborativeRecommender
@@ -45,7 +49,7 @@ def _find_free_port() -> int:
 
 
 def _run_http_session_security_tests(db: BookDatabase) -> None:
-    """Verify real signed-cookie ownership isolation (401/403), logout, and validation over HTTP."""
+    """Verify signed-cookie ownership isolation (401/403), strict JSON validation, and login round-trip."""
     import web_app
 
     port = _find_free_port()
@@ -77,20 +81,36 @@ def _run_http_session_security_tests(db: BookDatabase) -> None:
         sess_a = requests.Session()
         sess_b = requests.Session()
 
-        # 1. Reject weak password (<8 chars) & reserved demo_* prefix
-        r_weak = sess_a.post(
+        # 1. Reject weak password (<8 chars), reserved demo_* prefix, coerced non-string creds, and invalid genres
+        assert sess_a.post(
             f"{base_url}/api/auth/register",
             json={"username": user_a_name, "display_name": "Reader A", "password": "short", "favorite_genres": ["Fantasy"]},
             timeout=5,
-        )
-        assert r_weak.status_code == 400, f"Expected 400 for short password, got {r_weak.status_code}"
+        ).status_code == 400
 
-        r_demo_prefix = sess_a.post(
+        assert sess_a.post(
             f"{base_url}/api/auth/register",
             json={"username": f"demo_fake_{suffix}", "display_name": "Fake Demo", "password": "Password123!", "favorite_genres": ["Fantasy"]},
             timeout=5,
-        )
-        assert r_demo_prefix.status_code == 400, f"Expected 400 for demo_* registration, got {r_demo_prefix.status_code}"
+        ).status_code == 400
+
+        assert sess_a.post(
+            f"{base_url}/api/auth/register",
+            json={"username": {"bad": 1}, "display_name": "Reader A", "password": "PasswordA123!", "favorite_genres": ["Fantasy"]},
+            timeout=5,
+        ).status_code == 400
+
+        assert sess_a.post(
+            f"{base_url}/api/auth/login",
+            json={"username": 12345, "password": ["not", "a", "str"]},
+            timeout=5,
+        ).status_code == 400
+
+        assert sess_a.post(
+            f"{base_url}/api/auth/register",
+            json={"username": user_a_name, "display_name": "Reader A", "password": "PasswordA123!", "favorite_genres": ["NotARealGenre"]},
+            timeout=5,
+        ).status_code == 400
 
         # 2. Register disposable Reader A & Reader B
         reg_a = sess_a.post(
@@ -115,59 +135,92 @@ def _run_http_session_security_tests(db: BookDatabase) -> None:
         assert sess_a.post(f"{base_url}/api/user/{uid_a}/reading-list/1", timeout=5).status_code == 200
         assert sess_a.post(f"{base_url}/api/user/{uid_a}/ratings", json={"book_id": 1, "rating": 5}, timeout=5).status_code == 200
 
-        # 4. Reader A attempts cross-user access & mutations on Reader B -> ALL MUST BE 403
+        # 4. P0.2 Strict JSON type & range validation BEFORE write (must NOT alter existing ratings or genres!)
+        for bad_payload in (
+            {"book_id": 1.9, "rating": 2},           # fractional book_id must NOT truncate to 1!
+            {"book_id": "1", "rating": 2},           # string book_id rejected
+            {"book_id": 1, "rating": "3"},           # string rating rejected
+            {"book_id": 1, "rating": 3.5},           # float rating rejected
+            {"book_id": 1, "rating": 6},             # out-of-range rating rejected
+            {"book_id": 1, "rating": True},          # boolean rejected
+            {"book_id": 0, "rating": 4},             # non-positive book_id rejected
+            {"book_id": (1 << 63) + 5, "rating": 4}, # SQLite int64 overflow rejected
+        ):
+            r_bad = sess_a.post(f"{base_url}/api/user/{uid_a}/ratings", json=bad_payload, timeout=5)
+            assert r_bad.status_code == 400, f"Expected 400 for {bad_payload}, got {r_bad.status_code}"
+
+        # Valid-range missing book ID still returns 404; out-of-range route ID returns 400
+        assert sess_a.post(f"{base_url}/api/user/{uid_a}/ratings", json={"book_id": 9999999, "rating": 4}, timeout=5).status_code == 404
+        assert sess_a.get(f"{base_url}/api/books/0", timeout=5).status_code == 400
+        assert sess_a.get(f"{base_url}/api/books/9999999", timeout=5).status_code == 404
+
+        # Atomic genre rejection: invalid entry must NOT erase existing ["Fantasy"] preference
+        assert sess_a.put(f"{base_url}/api/user/{uid_a}/genres", json={"favorite_genres": ["Fantasy", "BogusGenre"]}, timeout=5).status_code == 400
+        assert sess_a.put(f"{base_url}/api/user/{uid_a}/genres", json={"favorite_genres": [123]}, timeout=5).status_code == 400
+
+        # Verify Reader A's stored rating (book 1 == 5.0) and genres (["Fantasy"]) are completely unchanged
+        prof_a = sess_a.get(f"{base_url}/api/user/{uid_a}", timeout=5).json()["user"]
+        assert prof_a["ratings_map"].get("1") == 5.0, f"Fractional/invalid rating corrupted book 1: {prof_a['ratings_map']}"
+        assert prof_a["favorite_genres"] == ["Fantasy"], f"Invalid genre request altered preferences: {prof_a['favorite_genres']}"
+
+        # Explicit empty genre list [] IS permitted
+        assert sess_a.put(f"{base_url}/api/user/{uid_a}/genres", json={"favorite_genres": []}, timeout=5).status_code == 200
+        assert sess_a.get(f"{base_url}/api/user/{uid_a}", timeout=5).json()["user"]["favorite_genres"] == []
+
+        # 5. Reader A attempts ALL 7 cross-user routes on Reader B (including DELETE) -> ALL MUST BE 403
         assert sess_a.get(f"{base_url}/api/user/{uid_b}", timeout=5).status_code == 403
         assert sess_a.put(f"{base_url}/api/user/{uid_b}/genres", json={"favorite_genres": ["Science Fiction"]}, timeout=5).status_code == 403
         assert sess_a.post(f"{base_url}/api/user/{uid_b}/ratings", json={"book_id": 1, "rating": 1}, timeout=5).status_code == 403
+        assert sess_a.delete(f"{base_url}/api/user/{uid_b}/ratings/1", timeout=5).status_code == 403
         assert sess_a.post(f"{base_url}/api/user/{uid_b}/reading-list/1", timeout=5).status_code == 403
         assert sess_a.get(f"{base_url}/api/recommendations?user_id={uid_b}", timeout=5).status_code == 403
         assert sess_a.get(f"{base_url}/api/explore?user_id={uid_b}", timeout=5).status_code == 403
 
-        # 5. Reader B's rows remain completely untouched
+        # 6. Reader B's ratings, shelf, AND favorite genres remain 100% untouched
         prof_b = sess_b.get(f"{base_url}/api/user/{uid_b}", timeout=5)
         assert prof_b.status_code == 200
         b_data = prof_b.json()
         assert len(b_data["ratings_history"]) == 0, "Reader B ratings were modified by Reader A!"
         assert len(b_data["reading_list"]) == 0, "Reader B shelf was modified by Reader A!"
+        assert b_data["user"]["favorite_genres"] == ["Mystery & Thriller"], "Reader B genres were modified!"
 
-        # 6. Strict input validation & demo allowlist checks
-        assert sess_a.post(f"{base_url}/api/user/{uid_a}/ratings", json={"book_id": 1, "rating": 6}, timeout=5).status_code == 400
-        assert sess_a.post(f"{base_url}/api/user/{uid_a}/ratings", json={"book_id": 1, "rating": 3.5}, timeout=5).status_code == 400
-        assert sess_a.post(f"{base_url}/api/user/{uid_a}/ratings", json={"book_id": 1, "rating": True}, timeout=5).status_code == 400
-        assert sess_a.post(f"{base_url}/api/user/{uid_a}/ratings", json={"book_id": 9999999, "rating": 4}, timeout=5).status_code == 404
+        # 7. Algorithm & demo allowlist checks
         assert sess_a.get(f"{base_url}/api/recommendations?algorithm=invalid_algo", timeout=5).status_code == 400
         assert sess_a.post(f"{base_url}/api/demo/switch", json={"username": user_b_name}, timeout=5).status_code == 403
 
-        # 7. Logout clears session -> 401 on protected endpoints
+        # 8. Logout clears session -> 401; then verify password sign-in round-trip restores Reader A
         assert sess_a.post(f"{base_url}/api/auth/logout", timeout=5).status_code == 200
         assert sess_a.get(f"{base_url}/api/user/{uid_a}", timeout=5).status_code == 401
         assert sess_a.get(f"{base_url}/api/recommendations", timeout=5).status_code == 401
         me_after = sess_a.get(f"{base_url}/api/me", timeout=5)
         assert me_after.status_code == 200 and me_after.json()["authenticated"] is False
 
-        # 8. Demo switch allows seeded demo_mystery (Warm-Up 3 ratings)
+        # Wrong password -> 401; correct password -> 200 and restores uid_a
+        assert sess_a.post(f"{base_url}/api/auth/login", json={"username": user_a_name, "password": "WrongPassword!"}, timeout=5).status_code == 401
+        login_ok = sess_a.post(f"{base_url}/api/auth/login", json={"username": user_a_name, "password": "PasswordA123!"}, timeout=5)
+        assert login_ok.status_code == 200 and int(login_ok.json()["user"]["user_id"]) == uid_a
+
+        # 9. Demo switch allows seeded demo_mystery (Warm-Up 3 ratings)
         sw = sess_a.post(f"{base_url}/api/demo/switch", json={"username": "demo_mystery"}, timeout=5)
         assert sw.status_code == 200
         assert sw.json()["user"]["ai_mode"]["stage"] == "warm_up"
 
-        print("  [PASS] Real HTTP 2-user session ownership isolation (401/403), logout, demo allowlist & input validation verified")
+        print("  [PASS] Real HTTP 2-user isolation (7x 403 incl. DELETE), strict JSON validation, logout & login round-trip verified")
     finally:
         server.should_exit = True
         thread.join(timeout=3.0)
-        # Clean up disposable test accounts (child tables first because PRAGMA foreign_keys = ON!)
         if created_ids:
             with db._connect() as conn:
                 for cid in created_ids:
                     conn.execute("DELETE FROM user_ratings WHERE user_id = ?", (cid,))
                     conn.execute("DELETE FROM reading_list WHERE user_id = ?", (cid,))
                     conn.execute("DELETE FROM users WHERE user_id = ?", (cid,))
-                conn.commit()
 
 
 def run_verification() -> None:
     print("Running end-to-end functional, ML edge-case & security verification...")
 
-    # 1. SQLite Database & Referential Integrity Verification
+    # 1. SQLite Database, Referential Integrity & Password Policy Verification
     db = BookDatabase()
     fk_on, fk_violations = db.check_integrity()
     assert fk_on == 1, "PRAGMA foreign_keys is NOT enabled!"
@@ -175,6 +228,14 @@ def run_verification() -> None:
     summary = db.get_db_summary()
     assert summary["books"] >= 1400, f"Expected >= 1,400 curated iconic books, found {summary['books']}"
     assert summary["users"] >= 4, f"Expected >= 4 demo users, found {summary['users']}"
+
+    # Verify all 4 demo accounts use upgraded 260k versioned hash AND legacy 100k verification still works
+    with db._connect() as conn:
+        demo_hashes = [r["password_hash"] for r in conn.execute("SELECT password_hash FROM users WHERE username LIKE 'demo_%'").fetchall()]
+    assert len(demo_hashes) == 4 and all(str(h).startswith("pbkdf2_sha256$260000$") for h in demo_hashes), "Demo hashes not upgraded to 260k!"
+    legacy_salt = "00112233445566778899aabbccddeeff"
+    legacy_dk = _hash_password("legacyPass!", salt=legacy_salt, iterations=100_000).split("$")[-1]
+    assert _verify_password("legacyPass!", f"{legacy_salt}${legacy_dk}") is True
 
     # Verify genuine historical BCE dates were preserved (not overwritten with 2004)
     books_df = db.get_all_books_df()
@@ -187,8 +248,8 @@ def run_verification() -> None:
     assert omar is not None and len(db.get_user_ratings_dict(omar["user_id"])) == 3
     assert yousef is not None and len(db.get_user_ratings_dict(yousef["user_id"])) == 0
     print(
-        f"  [PASS] SQLite verified ({summary['books']:,} books, {len(bce_books)} BCE dates preserved, "
-        f"PRAGMA foreign_keys=ON, 0 orphan rows)"
+        f"  [PASS] SQLite verified ({summary['books']:,} books, {len(bce_books)} BCE dates, "
+        f"PRAGMA foreign_keys=ON, 0 orphan rows, 260k PBKDF2 + legacy verify)"
     )
 
     # 2. Load all trained models & Hybrid Engine
@@ -211,24 +272,27 @@ def run_verification() -> None:
     assert cold_df["predicted_rating"].isna().all(), "Cold-Start should not fabricate CF rating predictions"
     print(f"  [PASS] Cold-Start mode verified -> Top pick: '{cold_df.iloc[0]['title']}' ({cold_df.iloc[0]['primary_genre']})")
 
-    # 4. All-modern-books CF fallback test (5 modern additions with book_id > 10000)
+    # 4. All-modern-books CF fallback test (real UI genre AND empty genre list)
     modern_ids = [int(b) for b in books_df[books_df["book_id"] > 10000]["book_id"].head(5).tolist()]
     assert len(modern_ids) == 5, "Expected at least 5 contemporary books (book_id > 10000)"
     modern_ratings = {bid: 5.0 for bid in modern_ids}
     assert engine.count_supported_cf_ratings(modern_ratings) == 0
+    _, _, _, _, stage_key = HybridBookRecommender.get_dynamic_weights(len(modern_ratings), 0)
+    assert stage_key == "content_only", f"Expected content_only stage, got {stage_key}"
 
-    for algo in ("hybrid", "svd", "tf_ncf"):
-        mod_recs, mod_note = engine.recommend(
-            user_ratings=modern_ratings,
-            favorite_genres=["Personal Development"],
-            algorithm=algo,
-            top_n=8,
-        )
-        assert len(mod_recs) == 8
-        assert len(set(mod_recs["book_id"].astype(int)) & set(modern_ids)) == 0, f"{algo} leaked rated modern books!"
-        assert "Content-Based" in mod_note, f"Expected honest Content-Based fallback note for {algo}, got: {mod_note}"
-        assert mod_recs["predicted_rating"].isna().all(), f"{algo} fabricated predictions with 0 CF-supported ratings!"
-    print("  [PASS] All-modern-books CF fallback verified (Content fallback, 0 leaks, honest label, no fake estimates)")
+    for fav_case in (["Psychology & Self-Help"], []):
+        for algo in ("hybrid", "svd", "tf_ncf"):
+            mod_recs, mod_note = engine.recommend(
+                user_ratings=modern_ratings,
+                favorite_genres=fav_case,
+                algorithm=algo,
+                top_n=8,
+            )
+            assert len(mod_recs) == 8
+            assert len(set(mod_recs["book_id"].astype(int)) & set(modern_ids)) == 0, f"{algo} leaked rated modern books!"
+            assert "Content" in mod_note, f"Expected honest Content fallback note for {algo}, got: {mod_note}"
+            assert mod_recs["predicted_rating"].isna().all(), f"{algo} fabricated predictions with 0 CF-supported ratings!"
+    print("  [PASS] All-modern-books CF fallback verified (real UI genre & empty genres, stage='content_only', 0 leaks)")
 
     # 5. Active user test across ALL 5 algorithms + strict estimator attribution
     demo_user = db.get_user_by_username("demo_fantasy")
@@ -251,14 +315,11 @@ def run_verification() -> None:
         assert len(overlap) == 0, f"Algorithm {algo} leaked already-rated books: {overlap}"
 
         if algo == "svd":
-            # Verify SVD screen shows SVD's true estimate (never TensorFlow's)
             for _, row in recs.iterrows():
                 bid = int(row["book_id"])
                 pred = row["predicted_rating"]
                 if bid in svd_direct:
-                    assert abs(float(pred) - round(float(svd_direct[bid]), 2)) <= 0.011, (
-                        f"SVD screen mismatch on book {bid}: got {pred}, expected {svd_direct[bid]:.2f}"
-                    )
+                    assert abs(float(pred) - round(float(svd_direct[bid]), 2)) <= 0.011
         elif algo == "tf_ncf":
             for _, row in recs.iterrows():
                 bid = int(row["book_id"])
@@ -273,18 +334,18 @@ def run_verification() -> None:
 
         print(f"  [PASS] Algorithm '{algo:8s}' -> Top pick: '{recs.iloc[0]['title'][:42]}' | {note[:54]}")
 
-    # 6. Negative feedback protection: 1-star dislike must NEVER be cited as "Similar to <disliked book>"
-    disliked_title = str(engine.book_lookup[1]["title"])
-    neg_recs, _ = engine.recommend(
-        user_ratings={1: 1.0},
-        favorite_genres=["Fantasy"],
-        algorithm="hybrid",
-        top_n=8,
-    )
-    assert 1 not in set(neg_recs["book_id"].astype(int))
-    for reason in neg_recs["reason"]:
-        assert disliked_title not in str(reason), f"1-star disliked book leaked into explanation: {reason}"
-    print(f"  [PASS] Negative feedback protection verified (1-star '{disliked_title}' never cited in explanations)")
+    # 6. Direct seed-ID negative feedback protection (1-star, 2-star, and mixed like+dislike)
+    sample_cands = [17, 20, 2, 3, 4]  # Catching Fire / Mockingjay (closely similar to book 1) + other books
+    for bad_star in (1.0, 2.0):
+        for cand_id in sample_cands:
+            assert cb.explain_match({1: bad_star}, cand_id) is None, f"Disliked ({bad_star}*) book 1 selected as seed!"
+        neg_recs, _ = engine.recommend(user_ratings={1: bad_star}, favorite_genres=["Fantasy"], algorithm="hybrid", top_n=8)
+        assert 1 not in set(neg_recs["book_id"].astype(int))
+    # Mixed history: like book 2 (Harry Potter #1), dislike book 1 (Hunger Games #1) -> seed can NEVER be 1
+    for cand_id in sample_cands:
+        seed_id = cb.explain_match({2: 5.0, 1: 1.0}, cand_id)
+        assert seed_id != 1, "Disliked book 1 was chosen as seed in mixed like/dislike history!"
+    print("  [PASS] Negative feedback seed-ID checks verified (1-star, 2-star, and mixed likes+dislikes)")
 
     # 7. Similar Books test (book_id=1 -> The Hunger Games)
     sim_df = engine.recommend_similar_books(1, top_n=5)
@@ -306,7 +367,7 @@ def run_verification() -> None:
         assert g not in known_genres, f"Leaked already-known genre '{g}' into New Genres!"
     print(f"  [PASS] Explore New Genres verified -> Suggested fresh genres: {', '.join(new_genres)}")
 
-    # 9. Real HTTP 2-user session ownership isolation test
+    # 9. Real HTTP 2-user session ownership isolation & strict validation tests
     _run_http_session_security_tests(db)
 
     # Confirm DB still has zero FK violations after cleanup

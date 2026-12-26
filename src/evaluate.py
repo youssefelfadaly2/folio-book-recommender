@@ -9,11 +9,13 @@ Guarantees scientific consistency across all thesis tables and figures:
    - Collaborative Filtering (Scikit-learn TruncatedSVD)
    - Neural Collaborative Filtering (TensorFlow / Keras GMF + MLP)
    - Hybrid AI System (45% Content + 35% Neural CF + 20% SVD)
-2. Primary Ranking Evaluation — Full CF Pool (all 1,385 unseen CF books):
-   - Computes Precision@K, Recall@K, NDCG@K, Catalog Coverage, and Per-List Genre Spread
+2. Primary Ranking Evaluation — Full CF Pool (all unseen titles from the 1,385-book CF catalog):
+   - Uses clipped [1, 5] predictions for RMSE/MAE rating error, and unclipped raw scores
+     with deterministic book_id tie-breaks for Top-K ranking (matching live serving).
+   - Computes Precision@K, Recall@K, NDCG@K, Catalog Reach, and Unique Primary Genres
      for K = 3, 5, 10, 20 from ONE single ranking per reader (zero cross-table drift).
-   - Evaluates BOTH offline known-user models AND the live online profile scoring paths
-     separately so known-user and new-user performance are never conflated.
+   - Separately reports Known-User Offline CF and an Offline Simulation of Warm Profiles
+     without User-ID lookup (distinct from brand-new user generalization).
 3. Saves unified metrics to reports/evaluation_results.json and charts 02..06.
 """
 
@@ -187,6 +189,7 @@ def evaluate_all_models(
 
     pop_pool_scores = np.array([book_bayes_map.get(int(b), global_mean) for b in cf_book_pool], dtype=float)
     cb_pool_idx = np.array([content_model.book_id_to_idx[int(b)] for b in cf_book_pool], dtype=int)
+    unseen_counts: list[int] = []
 
     for uid in sampled_users:
         uid = int(uid)
@@ -198,17 +201,18 @@ def evaluate_all_models(
         seen_train = set(u_train.keys())
         unseen_mask = np.array([int(b) not in seen_train for b in cf_book_pool], dtype=bool)
         unseen_books = cf_book_pool[unseen_mask]
+        unseen_counts.append(len(unseen_books))
         u_arr = np.full(len(unseen_books), uid, dtype=int)
 
-        # Offline known-user scores over ALL unseen CF books
+        # Offline known-user scores over all unseen titles from the 1,385-book CF catalog (raw unclipped ranking)
         sc_pop = pop_pool_scores[unseen_mask]
         cb_all = content_model.score_all_for_user(u_train, exclude_ids=seen_train)
         sc_cb = cb_all[cb_pool_idx[unseen_mask]]
-        sc_svd = svd_model.predict_batch(u_arr, unseen_books).astype(float)
-        sc_tf = tf_model.predict_batch(u_arr, unseen_books).astype(float)
+        sc_svd = svd_model.predict_batch(u_arr, unseen_books, clip=False).astype(float)
+        sc_tf = tf_model.predict_batch(u_arr, unseen_books, clip=False).astype(float)
         sc_hybrid = 0.45 * _n01(sc_cb) + 0.35 * _n01(sc_tf) + 0.20 * _n01(sc_svd)
 
-        # Live online profile scores (Ridge SVD + TensorFlow item embeddings — what live web users actually get!)
+        # Offline simulation of warm profiles without user-ID lookup (Ridge SVD + L2 neural embeddings)
         live_svd_dict = svd_model.predict_all_for_live_user(u_train, clip=False)
         live_tf_dict = tf_model.predict_all_for_live_user(u_train, clip=False)
         sc_svd_live = np.array([live_svd_dict.get(int(b), svd_model.global_mean) for b in unseen_books], dtype=float)
@@ -275,7 +279,7 @@ def evaluate_all_models(
         "content_live": [_summarize_bucket("Live Content-Based", k) for k in K_VALUES],
     }
 
-    print("\n  Live Online Profile Function (Full CF Pool K=10):")
+    print("\n  Offline Simulation of Warm Profiles Without User-ID Lookup (K=10):")
     for m in live_models:
         k10 = _summarize_bucket(m, 10)
         print(
@@ -290,12 +294,21 @@ def evaluate_all_models(
             "top_k": EVAL_TOP_K,
             "k_values": K_VALUES,
             "relevant_threshold": RELEVANT_RATING_THRESHOLD,
-            "candidate_pool_type": "full_unseen_cf_pool",
+            "candidate_pool_type": "all_unseen_from_cf_catalog",
             "cf_pool_size": int(total_cf_books),
-            "content_priors": "train_only",
+            "unseen_candidates_min": int(min(unseen_counts)) if unseen_counts else 0,
+            "unseen_candidates_max": int(max(unseen_counts)) if unseen_counts else 0,
+            "rating_error_clipping": "clipped_1_to_5",
+            "ranking_score_clipping": "unclipped_raw",
+            "content_priors": "train_only_base_1400",
+            "warm_profile_note": "Offline simulation of warm profiles (77–138 training ratings) without user-ID lookup; distinct from brand-new user generalization.",
         },
         "rating_estimators": accuracy_results,
         "models": final_models,
+        "warm_profile_simulation_k10": {
+            "Content-Based (TF-IDF, profile)": _summarize_bucket("Live Content-Based", 10),
+            "Hybrid AI (warm profile, no user-ID lookup)": _summarize_bucket("Live Hybrid AI", 10),
+        },
         "topk_sensitivity": topk_unified,
         "tf_training_history": tf_model.history,
     }
@@ -316,18 +329,34 @@ def generate_evaluation_charts(results: dict) -> None:
     short_labels = ["Popularity\nBaseline", "Content-Based\n(TF-IDF)", "Collaborative\n(Sklearn SVD)", "Neural CF\n(TensorFlow)", "Hybrid AI\nSystem"]
     palette = ["#94A3B8", "#0EA5E9", "#10B981", "#0F172A", "#2563EB"]
 
-    # Figure 2: TensorFlow NCF Learning Curve
+    # Figure 2: TensorFlow NCF Learning Curve (with explicit best-epoch marker)
     hist = results.get("tf_training_history", {})
     if hist and "rmse" in hist and "val_rmse" in hist:
-        epochs = range(1, len(hist["rmse"]) + 1)
-        fig, ax = plt.subplots(figsize=(8, 4.5), dpi=180)
+        epochs = list(range(1, len(hist["rmse"]) + 1))
+        val_arr = hist["val_rmse"]
+        best_idx = int(np.argmin(val_arr))
+        best_ep = epochs[best_idx]
+        best_val = float(val_arr[best_idx])
+
+        fig, ax = plt.subplots(figsize=(8.4, 4.6), dpi=180)
         ax.plot(epochs, hist["rmse"], marker="o", linewidth=2.3, color="#0F172A", label="Training RMSE")
-        ax.plot(epochs, hist["val_rmse"], marker="s", linewidth=2.3, color="#2563EB", label="Validation RMSE")
+        ax.plot(epochs, val_arr, marker="s", linewidth=2.3, color="#2563EB", label="Validation RMSE")
+        ax.scatter([best_ep], [best_val], s=110, color="#D97706", edgecolor="#0F172A", zorder=5, label=f"Best Val (Epoch {best_ep}: {best_val:.4f})")
+        ax.annotate(
+            f"Best: {best_val:.4f}\n(Epoch {best_ep})",
+            xy=(best_ep, best_val),
+            xytext=(best_ep + 0.35, best_val - 0.045),
+            fontsize=8.8,
+            fontweight="bold",
+            color="#92400E",
+            arrowprops=dict(arrowstyle="->", color="#D97706", lw=1.4),
+            bbox=dict(boxstyle="round,pad=0.25", facecolor="#FEF3C7", edgecolor="#D97706"),
+        )
         ax.set_title("TensorFlow Neural Collaborative Filtering — Learning Curve", fontsize=13, fontweight="bold", color="#0F172A")
         ax.set_xlabel("Training Epoch", fontsize=11)
         ax.set_ylabel("Root Mean Squared Error (RMSE)", fontsize=11)
-        ax.set_xticks(list(epochs))
-        ax.legend(frameon=True)
+        ax.set_xticks(epochs)
+        ax.legend(frameon=True, loc="lower left")
         plt.tight_layout()
         plt.savefig(FIGURES_DIR / "02_tf_training_curve.png", bbox_inches="tight")
         plt.close(fig)
@@ -369,19 +398,20 @@ def generate_evaluation_charts(results: dict) -> None:
     plt.savefig(FIGURES_DIR / "03_accuracy_comparison.png", bbox_inches="tight")
     plt.close(fig)
 
-    # Figure 4: Full-Pool Top-10 Ranking Metrics
+    # Figure 4: Known-User Top-10 Ranking over Unseen CF Candidates (unclipped raw scores, 4 decimals)
     x = np.arange(len(models))
-    width = 0.25
+    width = 0.26
     p10 = [results["models"][m]["precision_at_10"] for m in models]
     r10 = [results["models"][m]["recall_at_10"] for m in models]
     n10 = [results["models"][m]["ndcg_at_10"] for m in models]
+    cf_pool = int(results.get("evaluation_protocol", {}).get("cf_pool_size", 1385))
 
-    fig, ax = plt.subplots(figsize=(11, 5), dpi=180)
+    fig, ax = plt.subplots(figsize=(11.8, 5.1), dpi=180)
     rects1 = ax.bar(x - width, p10, width, label="Precision@10", color="#0F172A", edgecolor="#0F172A", linewidth=0.7)
     rects2 = ax.bar(x, r10, width, label="Recall@10", color="#0EA5E9", edgecolor="#0F172A", linewidth=0.7)
     rects3 = ax.bar(x + width, n10, width, label="NDCG@10", color="#2563EB", edgecolor="#0F172A", linewidth=0.7)
 
-    ax.set_title("Full-Pool Top-10 Ranking Quality (All 1,385 Unseen CF Books)", fontsize=13, fontweight="bold", color="#0F172A")
+    ax.set_title(f"Known-User Top-10 Ranking over Unseen CF Candidates ({cf_pool:,}-Book Catalog)", fontsize=13, fontweight="bold", color="#0F172A")
     ax.set_xticks(x)
     ax.set_xticklabels(short_labels, fontsize=10)
     ax.set_ylabel("Score", fontsize=11)
@@ -391,27 +421,27 @@ def generate_evaluation_charts(results: dict) -> None:
     for rects in (rects1, rects2, rects3):
         for rect in rects:
             h = rect.get_height()
-            ax.text(rect.get_x() + rect.get_width() / 2, h + 0.004, f"{h:.3f}", ha="center", va="bottom", fontsize=8, fontweight="bold")
+            ax.text(rect.get_x() + rect.get_width() / 2, h + 0.004, f"{h:.4f}", ha="center", va="bottom", fontsize=7.6, fontweight="bold")
 
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / "04_ranking_metrics_comparison.png", bbox_inches="tight")
     plt.close(fig)
 
-    # Figure 5: Beyond-Accuracy — Catalog Coverage & Per-List Genre Spread
+    # Figure 5: Beyond-Accuracy — Catalog Reach (% of 1,385 CF Catalog) & Primary Genre Count
     cov = [results["models"][m]["catalog_coverage_pct"] for m in models]
     div = [results["models"][m]["avg_unique_genres_top10"] for m in models]
 
-    fig, axes = plt.subplots(1, 2, figsize=(13, 4.8), dpi=180)
+    fig, axes = plt.subplots(1, 2, figsize=(13.2, 4.9), dpi=180)
     b3 = axes[0].bar(short_labels, cov, color=palette, edgecolor="#0F172A", linewidth=0.8)
-    axes[0].set_title("Catalog Coverage (% of CF Pool Recommended)", fontsize=12, fontweight="bold", color="#0F172A")
-    axes[0].set_ylabel("Coverage (%)", fontsize=11)
+    axes[0].set_title(f"Catalog Reach (% of {cf_pool:,}-Book CF Catalog)", fontsize=12, fontweight="bold", color="#0F172A")
+    axes[0].set_ylabel(f"Distinct Books / {cf_pool:,} (%)", fontsize=10.5)
     axes[0].set_ylim(0, max(cov) * 1.20 + 2)
     for bar, val in zip(b3, cov):
         axes[0].text(bar.get_x() + bar.get_width() / 2, val + 0.7, f"{val:.1f}%", ha="center", va="bottom", fontsize=9.5, fontweight="bold")
 
     b4 = axes[1].bar(short_labels, div, color=palette, edgecolor="#0F172A", linewidth=0.8)
     axes[1].set_title("Average Unique Primary Genres per Top-10 List", fontsize=12, fontweight="bold", color="#0F172A")
-    axes[1].set_ylabel("Unique Genres", fontsize=11)
+    axes[1].set_ylabel("Unique Primary Genres (Count)", fontsize=10.5)
     axes[1].set_ylim(0, max(div) * 1.25 + 0.4)
     for bar, val in zip(b4, div):
         axes[1].text(bar.get_x() + bar.get_width() / 2, val + 0.08, f"{val:.2f}", ha="center", va="bottom", fontsize=9.5, fontweight="bold")
@@ -420,7 +450,7 @@ def generate_evaluation_charts(results: dict) -> None:
     plt.savefig(FIGURES_DIR / "05_coverage_and_diversity.png", bbox_inches="tight")
     plt.close(fig)
 
-    # Figure 6: Unified Top-K Sensitivity (Full CF Pool — derived from same single ranking)
+    # Figure 6: Unified Top-K Sensitivity (Offline Known-User Hybrid — single unclipped ranking)
     hyb = results["topk_sensitivity"]["hybrid_offline"]
     ks = [r["k"] for r in hyb]
     prec = [r["precision"] for r in hyb]
@@ -429,36 +459,39 @@ def generate_evaluation_charts(results: dict) -> None:
     cov_k = [r["coverage_pct"] for r in hyb]
     gen_k = [r["avg_genres"] for r in hyb]
 
-    fig, axes = plt.subplots(1, 2, figsize=(13, 4.8), dpi=200)
+    fig, axes = plt.subplots(1, 2, figsize=(13.4, 4.9), dpi=200)
     axes[0].plot(ks, prec, marker="o", linewidth=2.3, color="#2563EB", label="Precision@K")
     axes[0].plot(ks, rec, marker="s", linewidth=2.3, color="#0F172A", label="Recall@K")
     axes[0].plot(ks, ndcg, marker="^", linewidth=2.3, color="#D97706", label="NDCG@K")
     for xk, p, r, n in zip(ks, prec, rec, ndcg):
-        axes[0].annotate(f"{n:.3f}", (xk, n), textcoords="offset points", xytext=(0, 8), ha="center", fontsize=8.4, color="#92400E", fontweight="bold")
-        axes[0].annotate(f"{p:.3f}", (xk, p), textcoords="offset points", xytext=(0, -14), ha="center", fontsize=8.4, color="#1D4ED8", fontweight="bold")
+        n_dx = -4 if xk == 3 else (6 if xk == 5 else 0)
+        p_dx = -4 if xk == 3 else (6 if xk == 5 else 0)
+        axes[0].annotate(f"{n:.3f}", (xk, n), textcoords="offset points", xytext=(n_dx, 9), ha="center", fontsize=8.3, color="#92400E", fontweight="bold")
+        axes[0].annotate(f"{p:.3f}", (xk, p), textcoords="offset points", xytext=(p_dx, -15), ha="center", fontsize=8.3, color="#1D4ED8", fontweight="bold")
         r_dy = 9 if xk == 20 else -14
-        axes[0].annotate(f"{r:.3f}", (xk, r), textcoords="offset points", xytext=(0, r_dy), ha="center", fontsize=8.4, color="#0F172A", fontweight="bold")
-    axes[0].set_title("Full-Pool Hybrid Ranking Quality vs. List Size (K)", fontsize=12, fontweight="bold", color="#0F172A")
+        axes[0].annotate(f"{r:.3f}", (xk, r), textcoords="offset points", xytext=(0, r_dy), ha="center", fontsize=8.3, color="#0F172A", fontweight="bold")
+    axes[0].set_title("Offline Known-User Hybrid: Ranking Quality vs. K", fontsize=11.8, fontweight="bold", color="#0F172A")
     axes[0].set_xlabel("Recommendation List Length (K)", fontsize=10.5)
     axes[0].set_ylabel("Score", fontsize=10.5)
     axes[0].set_xticks(ks)
-    axes[0].set_ylim(0, max(ndcg) * 1.25)
+    axes[0].set_xlim(1.8, 21.5)
+    axes[0].set_ylim(0, max(ndcg) * 1.26)
     axes[0].legend(frameon=True, loc="upper right")
 
     ax2 = axes[1]
     xp = np.arange(len(ks))
-    bars = ax2.bar(xp, cov_k, width=0.52, color="#EFF6FF", edgecolor="#2563EB", linewidth=1.5, label="Catalog Coverage (%)")
+    bars = ax2.bar(xp, cov_k, width=0.52, color="#EFF6FF", edgecolor="#2563EB", linewidth=1.5, label=f"Catalog Reach (% of {cf_pool:,})")
     for bar, val in zip(bars, cov_k):
         ax2.text(bar.get_x() + bar.get_width() / 2, max(2.2, val * 0.45), f"{val:.1f}%", ha="center", va="center", fontsize=9.2, fontweight="bold", color="#1D4ED8")
-    ax2.set_title("Full-Pool Coverage & Genre Spread vs. K", fontsize=12, fontweight="bold", color="#0F172A")
+    ax2.set_title("Offline Known-User Hybrid: Reach & Genre Count vs. K", fontsize=11.8, fontweight="bold", color="#0F172A")
     ax2.set_xlabel("Recommendation List Length (K)", fontsize=10.5)
-    ax2.set_ylabel("Catalog Coverage (%)", fontsize=10.5, color="#1D4ED8")
+    ax2.set_ylabel(f"Catalog Reach (% of {cf_pool:,})", fontsize=10.5, color="#1D4ED8")
     ax2.set_xticks(xp)
     ax2.set_xticklabels([f"Top-{k}" for k in ks])
     ax2.set_ylim(0, max(cov_k) * 1.28 + 4)
 
     ax2_r = ax2.twinx()
-    ax2_r.plot(xp, gen_k, marker="D", linewidth=2.3, color="#D97706", label="Avg Unique Genres")
+    ax2_r.plot(xp, gen_k, marker="D", linewidth=2.3, color="#D97706", label="Avg Unique Primary Genres")
     for xi, g in zip(xp, gen_k):
         ax2_r.annotate(
             f"{g:.2f}",
@@ -471,7 +504,7 @@ def generate_evaluation_charts(results: dict) -> None:
             fontweight="bold",
             bbox=dict(boxstyle="round,pad=0.16", facecolor="#FFFFFF", edgecolor="none", alpha=0.88),
         )
-    ax2_r.set_ylabel("Average Unique Genres", fontsize=10.5, color="#92400E")
+    ax2_r.set_ylabel("Avg Unique Primary Genres", fontsize=10.5, color="#92400E")
     ax2_r.set_ylim(0, max(gen_k) * 1.32 + 0.5)
     ax2_r.grid(False)
 

@@ -136,10 +136,11 @@ class ContentBasedRecommender:
             return []
         idx = self.book_id_to_idx[book_id]
         sims = cosine_similarity(self.tfidf_matrix[idx], self.tfidf_matrix).ravel()
-        sims[idx] = -1.0  # Exclude the query book itself
+        sims[idx] = -2.0  # Exclude the query book itself
 
-        top_indices = np.argpartition(-sims, top_n)[:top_n]
-        top_indices = top_indices[np.argsort(-sims[top_indices])]
+        # Deterministic sort across all candidates: highest similarity first, lowest book_id tie-break
+        order = np.lexsort((self.book_ids, -sims))
+        top_indices = [i for i in order if i != idx][:top_n]
         return [(int(self.book_ids[i]), float(sims[i])) for i in top_indices]
 
     def score_all_for_user(

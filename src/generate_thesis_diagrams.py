@@ -1,12 +1,12 @@
 """
-Generate Accurate, Publication-Quality Thesis Diagrams & Brand Assets (300 DPI).
+Generate Accurate, Publication-Quality Thesis Diagrams & Brand Assets (220–300 DPI).
 
 Produces thesis-ready figures in reports/figures/:
-- 00_folio_logo.png                (Chapter 4: Name & Logo)
-- 08_data_cleaning_before_after.png (Chapter 5: Honest Catalog Curation & Rating Filtering Funnel)
-- 09_use_case_diagram.png          (Chapter 3: UML Use Case Diagram — clean system boundary)
-- 10_system_architecture.png       (Chapter 4: Separated Offline Training vs. Live Inference Pipeline)
-- 11_database_er_diagram.png       (Chapter 4/5: SQLite Entity-Relationship Diagram with FK & notes)
+- 00_folio_logo.png                (Chapter 4: Name & Logo, 300 DPI)
+- 08_data_cleaning_before_after.png (Chapter 5: Honest Catalog Curation Branches & Rating Split, 220 DPI)
+- 09_use_case_diagram.png          (Chapter 3: UML Use Case Diagram — clean boundary & UI mode note, 240 DPI)
+- 10_system_architecture.png       (Chapter 4: Base Training/Eval, Post-Eval Enrichment & Live Runtime, 240 DPI)
+- 11_database_er_diagram.png       (Chapter 4/5: SQLite Entity-Relationship Diagram with FK & hash policy, 240 DPI)
 """
 
 import json
@@ -39,9 +39,9 @@ BORDER = "#CBD5E1"
 
 
 def generate_logo() -> None:
-    """Figure 00: Folio Brand Logo & Mark."""
-    fig, ax = plt.subplots(figsize=(6.8, 2.4), dpi=300)
-    ax.set_xlim(0, 10.5)
+    """Figure 00: Folio Brand Logo & Mark (300 DPI)."""
+    fig, ax = plt.subplots(figsize=(7.6, 2.4), dpi=300)
+    ax.set_xlim(0, 11.6)
     ax.set_ylim(0, 3.6)
     ax.axis("off")
     fig.patch.set_facecolor("#FFFFFF")
@@ -73,47 +73,68 @@ def generate_logo() -> None:
 
 
 def generate_data_cleaning_chart() -> None:
-    """Figure 08: Honest Book Catalog Curation & Rating Interaction Filtering Funnel."""
+    """Figure 08: Honest Book Catalog Curation Branches & Rating Interaction Filtering Funnel."""
     with open(REPORTS_DIR / "dataset_stats.json", "r", encoding="utf-8") as f:
         stats = json.load(f)
 
-    fig, axes = plt.subplots(1, 2, figsize=(13.6, 5.1), dpi=220)
+    required = [
+        "raw_books_count",
+        "after_language_title_filter",
+        "catalog_books_count",
+        "cf_books_count",
+        "enriched_catalog_books_count",
+        "modern_bestsellers_added",
+        "historical_bce_books",
+        "unknown_year_books",
+        "raw_ratings_count",
+        "cf_ratings_count",
+        "train_ratings_count",
+        "test_ratings_count",
+        "cf_users_count",
+    ]
+    missing = [k for k in required if k not in stats]
+    if missing:
+        raise KeyError(f"dataset_stats.json missing required fields for Figure 08: {missing}")
+
+    fig, axes = plt.subplots(1, 2, figsize=(14.0, 5.2), dpi=220)
     fig.patch.set_facecolor("#FFFFFF")
 
-    # Left panel: Honest Book Catalog Curation Stages (no fake zeros for dropped columns!)
+    # Left panel: Honest Book Catalog Curation + explicit two branches from the 1,400 base
+    n_base = int(stats["catalog_books_count"])
+    n_add = int(stats["modern_bestsellers_added"])
     cat_stages = [
         "Raw Goodbooks-10k\n(books.csv)",
-        "After English &\nBoxset Filter",
+        "English or Unspecified\nLanguage & No Boxsets",
         "Top-Read Base\nCatalog",
-        "CF-Eligible\n(>=15 Ratings)",
-        "Product Catalog\n(+97 Contemporary)",
+        "Branch A: CF-Eligible\nSubset (>=15 Ratings)",
+        f"Branch B: Serving Catalog\n({n_base:,} Base + {n_add} Added)",
     ]
     cat_counts = [
-        int(stats.get("raw_books_count", 10000)),
-        int(stats.get("after_language_title_filter", 9334)),
-        int(stats.get("catalog_books_count", 1400)),
-        int(stats.get("cf_books_count", 1385)),
-        int(stats.get("enriched_catalog_books_count", 1497)),
+        int(stats["raw_books_count"]),
+        int(stats["after_language_title_filter"]),
+        n_base,
+        int(stats["cf_books_count"]),
+        int(stats["enriched_catalog_books_count"]),
     ]
     cat_colors = ["#94A3B8", "#64748B", SKY, COBALT, AMBER]
     y = np.arange(len(cat_stages))
-    bars_l = axes[0].barh(y, cat_counts, height=0.56, color=cat_colors, edgecolor=INK, linewidth=0.8)
+    axes[0].barh(y, cat_counts, height=0.56, color=cat_colors, edgecolor=INK, linewidth=0.8)
     for yi, val in zip(y, cat_counts):
         axes[0].text(val + 180, yi, f"{val:,}", va="center", fontsize=9.2, fontweight="bold", color=INK)
     axes[0].set_yticks(y)
-    axes[0].set_yticklabels(cat_stages, fontsize=9.2)
+    axes[0].set_yticklabels(cat_stages, fontsize=9.0)
     axes[0].invert_yaxis()
     axes[0].set_xlabel("Number of Books", fontsize=9.8)
-    axes[0].set_title("Book Catalog Curation & Contemporary Enrichment", fontsize=11.5, fontweight="bold", color=INK)
+    axes[0].set_title("Book Catalog Curation & Two Downstream Branches", fontsize=11.4, fontweight="bold", color=INK)
     axes[0].set_xlim(0, max(cat_counts) * 1.18)
     axes[0].grid(axis="x", linestyle="--", alpha=0.4)
 
-    # Honest data-handling footnote inside plot
-    unk_yr = int(stats.get("unknown_year_books", 0))
-    bce_yr = int(stats.get("historical_bce_books", 0))
+    unk_yr = int(stats["unknown_year_books"])
+    bce_yr = int(stats["historical_bce_books"])
     axes[0].text(
-        0.98, 0.04,
-        f"Unused columns dropped (ISBN/lang); 16 genres engineered\nHistorical BCE dates preserved ({bce_yr}); missing years flagged ({unk_yr})",
+        0.98, 0.27,
+        f"Branches A & B both derive from the {n_base:,} base\n"
+        f"BCE dates preserved ({bce_yr}); missing flagged ({unk_yr})",
         transform=axes[0].transAxes,
         ha="right", va="bottom",
         fontsize=7.6, color=INK_SUB,
@@ -121,8 +142,8 @@ def generate_data_cleaning_chart() -> None:
     )
 
     # Right panel: Interaction Filtering & Leak-Free 80/20 Split
-    n_cf_users = int(stats.get("cf_users_count", 6000))
-    n_cf_books = int(stats.get("cf_books_count", 1385))
+    n_cf_users = int(stats["cf_users_count"])
+    n_cf_books = int(stats["cf_books_count"])
     stages = [
         "Raw Ratings\n(53,424 users)",
         f"Active CF Subset\n({n_cf_users:,} × {n_cf_books:,})",
@@ -171,45 +192,56 @@ def _draw_stick_actor(ax, cx: float, cy: float, label: str) -> None:
 
 
 def generate_use_case_diagram() -> None:
-    """Figure 09: Clean UML Use Case Diagram (internal AI & SQLite remain inside system boundary)."""
-    fig, ax = plt.subplots(figsize=(11.2, 7.8), dpi=240)
-    ax.set_xlim(0, 13.0)
-    ax.set_ylim(0, 9.8)
+    """Figure 09: Clean UML Use Case Diagram distinguishing server auth roles from local Research Mode UI."""
+    fig, ax = plt.subplots(figsize=(11.4, 8.1), dpi=240)
+    ax.set_xlim(0, 13.2)
+    ax.set_ylim(-0.35, 9.85)
     ax.axis("off")
     fig.patch.set_facecolor("#FFFFFF")
 
-    boundary = FancyBboxPatch((3.4, 0.45), 8.9, 8.85, boxstyle="round,pad=0.06,rounding_size=0.18", facecolor=PAPER, edgecolor=COBALT, linewidth=2.0)
+    boundary = FancyBboxPatch((3.5, 0.45), 9.0, 8.85, boxstyle="round,pad=0.06,rounding_size=0.18", facecolor=PAPER, edgecolor=COBALT, linewidth=2.0)
     ax.add_patch(boundary)
-    ax.text(7.85, 8.98, "Folio — AI Book Recommendation System (Web UI + API + ML Engine + SQLite)", ha="center", va="center", fontsize=11.0, fontweight="bold", color=COBALT)
+    ax.text(8.0, 8.98, "Folio — AI Book Recommendation System (Web UI + API + ML Engine + SQLite)", ha="center", va="center", fontsize=11.0, fontweight="bold", color=COBALT)
 
-    # Distinct permission roles only: Unauthenticated Visitor -> Authenticated Reader -> Examiner (Research Mode)
-    _draw_stick_actor(ax, 1.4, 7.75, "Visitor\n(Public)")
-    _draw_stick_actor(ax, 1.4, 4.70, "Signed-In\nReader")
-    _draw_stick_actor(ax, 1.4, 1.65, "Examiner\n(Research Mode)")
+    # Server permission roles (Visitor -> Signed-In Reader) + client-side Examiner usage scenario
+    _draw_stick_actor(ax, 1.45, 7.75, "Visitor\n(Public)")
+    _draw_stick_actor(ax, 1.45, 4.70, "Signed-In\nReader")
+    _draw_stick_actor(ax, 1.45, 1.65, "Examiner Scenario\n(Local UI Toggle)")
 
-    ax.add_patch(FancyArrowPatch((1.4, 5.45), (1.4, 6.20), arrowstyle="-|>", mutation_scale=14, color=INK, linewidth=1.6))
-    ax.add_patch(FancyArrowPatch((1.4, 2.40), (1.4, 3.15), arrowstyle="-|>", mutation_scale=14, color=INK, linewidth=1.6))
+    ax.add_patch(FancyArrowPatch((1.45, 5.45), (1.45, 6.20), arrowstyle="-|>", mutation_scale=14, color=INK, linewidth=1.6))
+    ax.plot([1.45, 1.45], [2.42, 3.16], color=AMBER, linewidth=1.4, linestyle="--")
+    ax.text(1.56, 2.79, "UI switch\n(not auth role)", ha="left", va="center", fontsize=7.2, color=AMBER, fontweight="bold")
 
     use_cases = [
-        (7.85, 8.20, "Register Account / Sign In / Switch Theme", "visitor"),
-        (7.85, 7.30, "Search, Sort & Inspect Catalog Books", "visitor"),
-        (7.85, 6.40, "Discover Similar Books (Item-to-Item)", "visitor"),
-        (7.85, 5.45, "View Personalized Hybrid Recommendations", "reader"),
-        (7.85, 4.55, "Rate Books (1–5 Stars) & Manage Reading Shelf", "reader"),
-        (7.85, 3.65, "Edit Favorite Genres & Sign Out", "reader"),
-        (7.85, 2.75, "Explore New Genres Outside Profile", "reader"),
-        (7.85, 1.75, "Compare Algorithms & Switch Demo Profiles", "examiner"),
-        (7.85, 0.92, "Inspect Offline & HTTP Latency Benchmarks", "examiner"),
+        (8.00, 8.20, "Register Account / Sign In / Switch Theme", "visitor"),
+        (8.00, 7.30, "Search, Sort & Inspect Catalog Books", "visitor"),
+        (8.00, 6.40, "Discover Similar Books (Item-to-Item) & View Benchmarks*", "visitor"),
+        (8.00, 5.45, "View Personalized Hybrid Recommendations", "reader"),
+        (8.00, 4.55, "Rate Books (1–5 Stars) & Manage Reading Shelf", "reader"),
+        (8.00, 3.65, "Edit Favorite Genres & Sign Out", "reader"),
+        (8.00, 2.75, "Explore New Genres Outside Profile", "reader"),
+        (8.00, 1.75, "Compare Algorithms in UI (Research Mode)", "examiner"),
+        (8.00, 0.92, "Switch Seeded Demo Profiles (if FOLIO_DEMO_MODE=1)", "examiner"),
     ]
 
     actor_y = {"visitor": 7.75, "reader": 4.70, "examiner": 1.65}
     line_col = {"visitor": INK_SUB, "reader": COBALT, "examiner": AMBER}
 
     for ux, uy, text, role in use_cases:
-        oval = Ellipse((ux, uy), width=7.5, height=0.64, facecolor="#FFFFFF", edgecolor=line_col[role], linewidth=1.5)
+        oval = Ellipse((ux, uy), width=7.7, height=0.64, facecolor="#FFFFFF", edgecolor=line_col[role], linewidth=1.5)
         ax.add_patch(oval)
-        ax.text(ux, uy, text, ha="center", va="center", fontsize=9.1, color=INK)
-        ax.plot([1.82, ux - 3.75], [actor_y[role], uy], color=line_col[role], linewidth=1.25)
+        ax.text(ux, uy, text, ha="center", va="center", fontsize=8.9, color=INK)
+        ax.plot([1.88, ux - 3.85], [actor_y[role], uy], color=line_col[role], linewidth=1.25)
+
+    ax.text(
+        6.6,
+        -0.05,
+        "*Research mode is a client-side UI preference (localStorage), not a server permission tier; /api/evaluation is public and demo switching depends on FOLIO_DEMO_MODE.",
+        ha="center",
+        va="center",
+        fontsize=7.8,
+        color=INK_SUB,
+    )
 
     plt.tight_layout(pad=0.2)
     plt.savefig(FIGURES_DIR / "09_use_case_diagram.png", bbox_inches="tight", facecolor="#FFFFFF")
@@ -224,66 +256,78 @@ def _draw_box(ax, x, y, w, h, title, subtitle, bg, edge, title_color=INK):
 
 
 def generate_architecture_diagram() -> None:
-    """Figure 10: System Architecture separating Offline Training from Live Online Inference."""
+    """Figure 10: System Architecture separating Base Training/Eval, Post-Eval Enrichment, and Live Runtime."""
     with open(REPORTS_DIR / "dataset_stats.json", "r", encoding="utf-8") as f:
         stats = json.load(f)
-    total_books = int(stats.get("enriched_catalog_books_count", 1497))
+    total_books = int(stats["enriched_catalog_books_count"])
+    base_books = int(stats["catalog_books_count"])
+    added_books = int(stats["modern_bestsellers_added"])
 
-    fig, ax = plt.subplots(figsize=(13.6, 7.9), dpi=240)
-    ax.set_xlim(0, 14.4)
-    ax.set_ylim(0, 8.85)
+    fig, ax = plt.subplots(figsize=(14.0, 8.2), dpi=240)
+    ax.set_xlim(0, 14.8)
+    ax.set_ylim(0, 9.0)
     ax.axis("off")
     fig.patch.set_facecolor("#FFFFFF")
 
-    ax.text(7.2, 8.50, "Folio System Architecture — Offline Training Pipeline & Live Serving Runtime", ha="center", va="center", fontsize=13, fontweight="bold", color=INK)
+    ax.text(7.4, 8.65, "Folio System Architecture — Offline Pipeline, Post-Eval Enrichment & Live Runtime", ha="center", va="center", fontsize=12.8, fontweight="bold", color=INK)
 
-    # TOP BAND: Offline Training & Artifact Generation
-    off_box = FancyBboxPatch((0.30, 6.00), 13.80, 2.05, boxstyle="round,pad=0.06,rounding_size=0.18", facecolor=PAPER, edgecolor=BORDER, linewidth=1.5, linestyle="--")
+    # TOP BAND: Offline Training, Evaluation & Subsequent Serving Enrichment
+    off_box = FancyBboxPatch((0.30, 6.00), 14.20, 2.15, boxstyle="round,pad=0.06,rounding_size=0.18", facecolor=PAPER, edgecolor=BORDER, linewidth=1.5, linestyle="--")
     ax.add_patch(off_box)
-    ax.text(0.55, 7.79, "OFFLINE TRAINING & EVALUATION PIPELINE (run_pipeline.py + enrich_modern_books.py)", ha="left", va="center", fontsize=8.8, fontweight="bold", color=INK_SUB)
+    ax.text(0.55, 7.90, "OFFLINE TRAINING, BENCHMARKING & SERVING ENRICHMENT (run_pipeline.py -> enrich_modern_books.py)", ha="left", va="center", fontsize=8.6, fontweight="bold", color=INK_SUB)
 
-    _draw_box(ax, 0.55, 6.23, 2.85, 1.25, "Goodbooks-10k + Enrichment", "1,400 Base + 97 Contemporary\nPer-User 80/20 Split", "#FFFFFF", SKY, INK)
-    _draw_box(ax, 4.05, 6.23, 3.05, 1.25, "Offline Model Training", "TF-IDF (8k) • TruncatedSVD (35)\nKeras GMF+MLP (90/10 Val)", "#FFFFFF", COBALT, COBALT)
-    _draw_box(ax, 7.75, 6.23, 2.85, 1.25, "Saved Model Artifacts", "content_based.joblib\ncollaborative_svd.joblib\nncf_model.keras + ncf_meta.joblib", AMBER_SOFT, AMBER, INK)
-    _draw_box(ax, 11.20, 6.23, 2.65, 1.25, "Offline Reports", "Full-Pool Top-K & RMSE\nHTTP Latency + Figures", "#FFFFFF", INK_SUB, INK)
+    _draw_box(ax, 0.55, 6.24, 2.75, 1.32, "1. Base Data & Split", f"Goodbooks-10k ({base_books:,} Base)\nPer-User 80/20 Split\n1,385 CF-Eligible Titles", "#FFFFFF", SKY, INK)
+    _draw_box(ax, 3.85, 6.24, 3.05, 1.32, "2. Offline Train & Eval", "TF-IDF (Train Priors) • SVD (35)\nKeras NCF (90/10 Split)\nOffline Metrics & Charts 01–06", "#FFFFFF", COBALT, COBALT)
+    _draw_box(ax, 7.45, 6.24, 3.15, 1.32, "3. Post-Eval Enrichment", f"enrich_modern_books.py\n+{added_books} Contemporary ({total_books:,} DB)\nRefits Serving TF-IDF Only", AMBER_SOFT, AMBER, INK)
+    _draw_box(ax, 11.15, 6.24, 3.10, 1.32, "4. Saved Artifacts", "content_based.joblib (1,497)\ncollaborative_svd.joblib (1,385)\nncf_model.keras + ncf_meta", "#FFFFFF", AMBER, INK)
 
     ar_off = dict(arrowstyle="-|>", mutation_scale=13, linewidth=1.6, color=INK_SUB)
-    ax.add_patch(FancyArrowPatch((3.45, 6.85), (4.00, 6.85), **ar_off))
-    ax.add_patch(FancyArrowPatch((7.15, 6.85), (7.70, 6.85), **ar_off))
-    ax.add_patch(FancyArrowPatch((10.65, 6.85), (11.15, 6.85), **ar_off))
+    ax.add_patch(FancyArrowPatch((3.35, 6.90), (3.80, 6.90), **ar_off))
+    ax.add_patch(FancyArrowPatch((6.95, 6.90), (7.40, 6.90), **ar_off))
+    ax.add_patch(FancyArrowPatch((10.65, 6.90), (11.10, 6.90), **ar_off))
 
     # BOTTOM BAND: Live Request & Inference Runtime
-    live_box = FancyBboxPatch((0.30, 0.45), 13.80, 4.65, boxstyle="round,pad=0.06,rounding_size=0.18", facecolor="#FFFFFF", edgecolor=COBALT, linewidth=1.8)
+    live_box = FancyBboxPatch((0.30, 0.42), 14.20, 4.72, boxstyle="round,pad=0.06,rounding_size=0.18", facecolor="#FFFFFF", edgecolor=COBALT, linewidth=1.8)
     ax.add_patch(live_box)
-    ax.text(0.55, 4.82, "LIVE SERVING RUNTIME (web_app.py — Starlette + Uvicorn)", ha="left", va="center", fontsize=8.8, fontweight="bold", color=COBALT)
+    ax.text(0.55, 4.86, "LIVE SERVING RUNTIME (web_app.py — Starlette + Uvicorn on 127.0.0.1)", ha="left", va="center", fontsize=8.7, fontweight="bold", color=COBALT)
 
-    _draw_box(ax, 0.55, 1.45, 2.55, 2.65, "Web Client (Browser)", "HTML5 / CSS3 / Vanilla JS\nDefault Reader View +\nResearch Mode Toggle\nWCAG 2.2 Themes", "#FFFFFF", COBALT, COBALT)
-    _draw_box(ax, 3.80, 1.45, 2.75, 2.65, "Starlette REST API", "SessionMiddleware Cookie\nOwnership Auth (401/403)\nThreadpool Execution\nStrict Input Validation", COBALT_SOFT, COBALT, COBALT)
+    _draw_box(ax, 0.55, 1.85, 2.55, 2.35, "Web Client (Browser)", "HTML5 / CSS3 / Vanilla JS\nReader Mode + Local\nResearch Mode Switch\nLight / Dark / Contrast", "#FFFFFF", COBALT, COBALT)
+    _draw_box(ax, 0.55, 0.72, 2.55, 0.86, "HTTP Benchmark Client", "benchmark_research.py\n100 Serial GETs -> Chart 07", PAPER, INK_SUB, INK)
 
-    ai_live = FancyBboxPatch((7.25, 0.72), 3.65, 3.82, boxstyle="round,pad=0.05,rounding_size=0.18", facecolor=PAPER, edgecolor=AMBER, linewidth=1.8)
+    _draw_box(ax, 3.85, 1.45, 2.85, 2.75, "Starlette REST API", "SessionMiddleware Cookie\nOwnership Auth (401/403)\nStrict JSON Validation\nThreadpool Execution", COBALT_SOFT, COBALT, COBALT)
+
+    ai_live = FancyBboxPatch((7.40, 0.72), 3.70, 3.86, boxstyle="round,pad=0.05,rounding_size=0.18", facecolor=PAPER, edgecolor=AMBER, linewidth=1.8)
     ax.add_patch(ai_live)
-    ax.text(9.075, 4.28, "Live Online Inference Engine", ha="center", va="center", fontsize=9.6, fontweight="bold", color=AMBER)
-    _draw_box(ax, 7.48, 3.16, 3.20, 0.85, "Content-Based TF-IDF", "Unseen-Scaled Cosine + Priors", "#FFFFFF", SKY, INK)
-    _draw_box(ax, 7.48, 2.15, 3.20, 0.85, "Live SVD + Neural Embeddings", "Ridge Folding-In • L2 Embeddings", "#FFFFFF", SKY, INK)
-    _draw_box(ax, 7.48, 0.92, 3.20, 1.02, "Hybrid & Fallback Router", "CF-Support Guard (0 / 1–4 / 5+)\nStrict Estimator Attribution", AMBER_SOFT, AMBER, INK)
+    ax.text(9.25, 4.32, "Live Online Inference Engine", ha="center", va="center", fontsize=9.5, fontweight="bold", color=AMBER)
+    _draw_box(ax, 7.63, 3.18, 3.24, 0.86, "Content-Based TF-IDF (1,497)", "Unseen-Scaled Cosine + Catalog Priors", "#FFFFFF", SKY, INK)
+    _draw_box(ax, 7.63, 2.16, 3.24, 0.86, "Live SVD + Neural Emb. (1,385)", "Ridge Folding-In • L2 Embeddings", "#FFFFFF", SKY, INK)
+    _draw_box(ax, 7.63, 0.92, 3.24, 1.02, "Hybrid & Fallback Router", "CF-Support Guard (0 / 1–4 / 5+)\nStrict Estimator Attribution", AMBER_SOFT, AMBER, INK)
 
-    _draw_box(ax, 11.45, 1.45, 2.40, 2.65, "SQLite Database", f"book_recommender.db\n{total_books:,} Books, Users,\nRatings & Reading List\nPRAGMA foreign_keys=ON", SKY_SOFT, SKY, INK)
+    _draw_box(ax, 11.75, 1.45, 2.50, 2.75, "SQLite Database", f"book_recommender.db\n{total_books:,} Books, Users,\nRatings & Reading List\nPRAGMA foreign_keys=ON", SKY_SOFT, SKY, INK)
 
     bi_kw = dict(arrowstyle="<|-|>", mutation_scale=13, linewidth=1.7, color=INK)
-    ax.add_patch(FancyArrowPatch((3.15, 2.78), (3.75, 2.78), **bi_kw))
-    ax.text(3.45, 3.12, "HTTP\nJSON", ha="center", va="center", fontsize=7.8, fontweight="bold", color=INK_SUB)
+    ax.add_patch(FancyArrowPatch((3.15, 2.98), (3.80, 2.98), **bi_kw))
+    ax.text(3.48, 3.30, "HTTP\nJSON", ha="center", va="center", fontsize=7.6, fontweight="bold", color=INK_SUB)
 
-    ax.add_patch(FancyArrowPatch((6.60, 2.78), (7.20, 2.78), **bi_kw))
-    ax.text(6.90, 3.12, "Live\nScore", ha="center", va="center", fontsize=7.8, fontweight="bold", color=INK_SUB)
+    ax.add_patch(FancyArrowPatch((3.15, 1.15), (3.80, 1.90), arrowstyle="-|>", mutation_scale=12, linewidth=1.4, color=INK_SUB, linestyle="--"))
 
-    # Clean orthogonal bus: Starlette API <-> SQLite
-    ax.plot([5.18, 5.18, 12.65, 12.65], [4.15, 4.65, 4.65, 4.15], color=SKY, linewidth=1.5)
-    ax.add_patch(FancyArrowPatch((5.18, 4.40), (5.18, 4.12), arrowstyle="-|>", mutation_scale=12, linewidth=1.5, color=SKY))
-    ax.add_patch(FancyArrowPatch((12.65, 4.40), (12.65, 4.12), arrowstyle="-|>", mutation_scale=12, linewidth=1.5, color=SKY))
+    ax.add_patch(FancyArrowPatch((6.75, 2.78), (7.35, 2.78), **bi_kw))
+    ax.text(7.05, 3.12, "Live\nScore", ha="center", va="center", fontsize=7.6, fontweight="bold", color=INK_SUB)
 
-    # Load saved artifacts downward into Live Inference Engine at startup
-    ax.add_patch(FancyArrowPatch((9.15, 6.18), (9.15, 4.58), arrowstyle="-|>", mutation_scale=14, linewidth=1.8, color=AMBER))
-    ax.text(9.35, 5.54, "Loaded at startup (book ID alignment verified)", ha="left", va="center", fontsize=8.0, fontweight="bold", color=AMBER)
+    # Orthogonal bus: Starlette API <-> SQLite (separate from model artifact loading)
+    ax.plot([5.28, 5.28, 13.00, 13.00], [4.24, 4.70, 4.70, 4.24], color=SKY, linewidth=1.5)
+    ax.add_patch(FancyArrowPatch((5.28, 4.48), (5.28, 4.22), arrowstyle="-|>", mutation_scale=12, linewidth=1.5, color=SKY))
+    ax.add_patch(FancyArrowPatch((13.00, 4.48), (13.00, 4.22), arrowstyle="-|>", mutation_scale=12, linewidth=1.5, color=SKY))
+    ax.text(7.25, 4.86, "SQLite CRUD (API <-> DB)", ha="center", va="center", fontsize=7.6, fontweight="bold", color=SKY)
+
+    # Saved model artifacts -> Live Inference Engine (separate startup arrow)
+    ax.plot([12.70, 12.70, 9.25, 9.25], [6.20, 5.56, 5.56, 4.62], color=AMBER, linewidth=1.8)
+    ax.add_patch(FancyArrowPatch((9.25, 4.90), (9.25, 4.60), arrowstyle="-|>", mutation_scale=14, linewidth=1.8, color=AMBER))
+    ax.text(10.95, 5.72, "Loaded at startup (content/DB book ID order verified)", ha="center", va="center", fontsize=7.8, fontweight="bold", color=AMBER)
+
+    # Post-Eval Enrichment -> SQLite Database upsert
+    ax.plot([9.02, 9.02, 13.60, 13.60], [6.20, 5.32, 5.32, 4.24], color=SKY, linewidth=1.3, linestyle=":")
+    ax.add_patch(FancyArrowPatch((13.60, 4.55), (13.60, 4.24), arrowstyle="-|>", mutation_scale=11, linewidth=1.3, color=SKY))
 
     plt.tight_layout(pad=0.2)
     plt.savefig(FIGURES_DIR / "10_system_architecture.png", bbox_inches="tight", facecolor="#FFFFFF")
@@ -315,9 +359,9 @@ def _draw_er_table(ax, x, y, w, title, fields, header_bg=COBALT):
 
 def generate_er_diagram() -> None:
     """Figure 11: SQLite Database Entity-Relationship (ER) Diagram."""
-    fig, ax = plt.subplots(figsize=(12.8, 6.7), dpi=240)
+    fig, ax = plt.subplots(figsize=(13.2, 7.0), dpi=240)
     ax.set_xlim(0, 14)
-    ax.set_ylim(0, 7.6)
+    ax.set_ylim(-0.15, 7.65)
     ax.axis("off")
     fig.patch.set_facecolor("#FFFFFF")
 
@@ -382,12 +426,13 @@ def generate_er_diagram() -> None:
 
     ax.text(
         7.0,
-        0.42,
-        "PRAGMA foreign_keys = ON  |  Passwords: PBKDF2-HMAC-SHA256 (260k rounds)  |  *Pipe-separated genre lists are a deliberate lightweight denormalization",
+        0.30,
+        "PRAGMA foreign_keys = ON  |  New hashes use PBKDF2-HMAC-SHA256 (260k rounds; legacy 100k verification supported)\n*Pipe-separated genre lists are a deliberate lightweight denormalization for laptop-scale SQLite",
         ha="center",
         va="center",
         fontsize=8.3,
         color=INK_SUB,
+        linespacing=1.45,
     )
 
     plt.tight_layout(pad=0.2)

@@ -192,8 +192,8 @@ class NeuralCollaborativeRecommender:
         print(f"[TensorFlow-NCF] Finished training | Best Val RMSE: {best_val:.4f}")
         return self
 
-    def predict_batch(self, user_ids: np.ndarray, book_ids: np.ndarray) -> np.ndarray:
-        """Predict 1-5 ratings for arrays of (user_id, book_id) pairs using the trained Keras network."""
+    def predict_batch(self, user_ids: np.ndarray, book_ids: np.ndarray, clip: bool = True) -> np.ndarray:
+        """Predict ratings for arrays of (user_id, book_id) pairs (clip=True for RMSE, clip=False for raw ranking)."""
         n = len(user_ids)
         preds = np.full(n, self.global_mean, dtype=np.float32)
 
@@ -207,12 +207,14 @@ class NeuralCollaborativeRecommender:
                 batch_size=4096,
                 verbose=0,
             ).ravel()
-            preds[known_mask] = np.clip(raw + self.global_mean, 1.0, 5.0)
+            vals = raw + self.global_mean
+            preds[known_mask] = np.clip(vals, 1.0, 5.0) if clip else vals
 
         # Fallback for unseen user but known book -> global_mean + book_bias
         book_only = (u_mapped < 0) & (b_mapped >= 0)
         if book_only.any():
-            preds[book_only] = np.clip(self.global_mean + self.book_biases[b_mapped[book_only]], 1.0, 5.0)
+            vals_b = self.global_mean + self.book_biases[b_mapped[book_only]]
+            preds[book_only] = np.clip(vals_b, 1.0, 5.0) if clip else vals_b
 
         return preds
 

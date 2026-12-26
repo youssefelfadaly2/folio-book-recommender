@@ -9,39 +9,39 @@
     "hybrid": [
       {
         "k": 3,
-        "precision": 0.3425,
-        "recall": 0.0733,
-        "ndcg": 0.3651,
-        "coverage_pct": 16.53,
-        "avg_genres": 1.57,
-        "distinct_titles": 229
+        "precision": 0.3492,
+        "recall": 0.0745,
+        "ndcg": 0.3692,
+        "coverage_pct": 16.61,
+        "avg_genres": 1.59,
+        "distinct_titles": 230
       },
       {
         "k": 5,
-        "precision": 0.2735,
-        "recall": 0.0957,
-        "ndcg": 0.3111,
-        "coverage_pct": 24.12,
-        "avg_genres": 2.01,
-        "distinct_titles": 334
+        "precision": 0.274,
+        "recall": 0.0959,
+        "ndcg": 0.3114,
+        "coverage_pct": 24.04,
+        "avg_genres": 2.0,
+        "distinct_titles": 333
       },
       {
         "k": 10,
-        "precision": 0.191,
-        "recall": 0.1343,
-        "ndcg": 0.2439,
-        "coverage_pct": 34.51,
+        "precision": 0.193,
+        "recall": 0.1355,
+        "ndcg": 0.2452,
+        "coverage_pct": 34.3,
         "avg_genres": 2.84,
-        "distinct_titles": 478
+        "distinct_titles": 475
       },
       {
         "k": 20,
-        "precision": 0.1338,
-        "recall": 0.1858,
-        "ndcg": 0.2255,
-        "coverage_pct": 46.43,
-        "avg_genres": 4.11,
-        "distinct_titles": 643
+        "precision": 0.1343,
+        "recall": 0.1864,
+        "ndcg": 0.2261,
+        "coverage_pct": 46.71,
+        "avg_genres": 4.1,
+        "distinct_titles": 647
       }
     ],
     "hybrid_live": [
@@ -161,64 +161,64 @@
   },
   "api_latency": [
     {
-      "label": "Hybrid AI (16 books, UI default)",
+      "label": "Hybrid AI route (16 books, UI default)",
       "endpoint": "/api/recommendations?algorithm=hybrid&limit=16",
       "runs": 100,
-      "mean_ms": 19.79,
-      "p50_ms": 19.57,
-      "p95_ms": 21.53,
-      "min_ms": 18.56,
-      "max_ms": 25.79
+      "mean_ms": 22.14,
+      "p50_ms": 20.97,
+      "p95_ms": 28.61,
+      "min_ms": 19.42,
+      "max_ms": 34.45
     },
     {
-      "label": "Cold-Start (12 books)",
+      "label": "Cold-Start route (12 books)",
       "endpoint": "/api/recommendations?algorithm=hybrid&limit=12",
       "runs": 100,
-      "mean_ms": 8.55,
-      "p50_ms": 8.51,
-      "p95_ms": 9.38,
-      "min_ms": 7.59,
-      "max_ms": 11.82
+      "mean_ms": 9.01,
+      "p50_ms": 8.89,
+      "p95_ms": 9.81,
+      "min_ms": 8.23,
+      "max_ms": 11.99
     },
     {
-      "label": "Live Neural Embeddings (12 books)",
+      "label": "Neural Embeddings route (12 books)",
       "endpoint": "/api/recommendations?algorithm=tf_ncf&limit=12",
       "runs": 100,
-      "mean_ms": 17.36,
-      "p50_ms": 17.15,
-      "p95_ms": 18.79,
-      "min_ms": 16.48,
-      "max_ms": 22.76
+      "mean_ms": 21.32,
+      "p50_ms": 20.75,
+      "p95_ms": 26.74,
+      "min_ms": 17.0,
+      "max_ms": 28.79
     },
     {
-      "label": "Explore New Genres (10 books)",
+      "label": "Explore New Genres route (10 books)",
       "endpoint": "/api/explore?limit=10",
       "runs": 100,
-      "mean_ms": 8.86,
-      "p50_ms": 8.55,
-      "p95_ms": 10.55,
-      "min_ms": 7.57,
-      "max_ms": 13.06
+      "mean_ms": 11.3,
+      "p50_ms": 11.33,
+      "p95_ms": 14.06,
+      "min_ms": 8.89,
+      "max_ms": 17.7
     },
     {
-      "label": "Similar Books (10 books)",
+      "label": "Similar Books route (10 books)",
       "endpoint": "/api/books/1/similar?limit=10",
       "runs": 100,
-      "mean_ms": 4.64,
-      "p50_ms": 4.56,
-      "p95_ms": 5.26,
-      "min_ms": 3.97,
-      "max_ms": 5.68
+      "mean_ms": 5.93,
+      "p50_ms": 5.46,
+      "p95_ms": 7.89,
+      "min_ms": 4.6,
+      "max_ms": 8.67
     },
     {
-      "label": "Catalog Search (SQLite)",
+      "label": "Catalog Search route (SQLite)",
       "endpoint": "/api/books/search?q=Atomic+Habits&limit=25",
       "runs": 100,
-      "mean_ms": 6.55,
-      "p50_ms": 6.38,
-      "p95_ms": 8.02,
-      "min_ms": 5.65,
-      "max_ms": 9.85
+      "mean_ms": 7.17,
+      "p50_ms": 6.83,
+      "p95_ms": 9.24,
+      "min_ms": 5.98,
+      "max_ms": 12.27
     }
   ]
 }

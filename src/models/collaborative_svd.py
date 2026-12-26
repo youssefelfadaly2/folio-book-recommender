@@ -84,8 +84,8 @@ class SVDCollaborativeRecommender:
         )
         return self
 
-    def predict_batch(self, user_ids: np.ndarray, book_ids: np.ndarray) -> np.ndarray:
-        """Predict 1-5 ratings for arrays of (user_id, book_id) pairs (vectorized for speed)."""
+    def predict_batch(self, user_ids: np.ndarray, book_ids: np.ndarray, clip: bool = True) -> np.ndarray:
+        """Predict ratings for arrays of (user_id, book_id) pairs (clip=True for RMSE, clip=False for raw ranking)."""
         u_idx = np.array([self.user_id_to_idx.get(int(u), -1) for u in user_ids], dtype=np.int32)
         i_idx = np.array([self.book_id_to_idx.get(int(b), -1) for b in book_ids], dtype=np.int32)
 
@@ -102,7 +102,7 @@ class SVDCollaborativeRecommender:
             preds[both] += np.sum(
                 self.user_factors[u_idx[both]] * self.item_factors[i_idx[both]], axis=1
             )
-        return np.clip(preds, 1.0, 5.0)
+        return np.clip(preds, 1.0, 5.0) if clip else preds
 
     def predict_all_for_dataset_user(self, dataset_user_id: int, clip: bool = True) -> dict[int, float]:
         """Predict ratings across all CF books for a known dataset user."""

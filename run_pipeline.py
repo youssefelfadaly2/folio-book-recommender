@@ -1,7 +1,7 @@
 """
 Master Pipeline Runner — executes the full thesis workflow end-to-end:
 1. Preprocess Goodbooks-10k dataset & create leak-free train/test splits + EDA chart.
-2. Initialize & seed SQLite database (10,000 books + 4 demo user personas).
+2. Initialize & seed SQLite database (1,400 curated iconic base books + 4 demo user personas).
 3. Train & save Content-Based (Scikit-learn TF-IDF), Collaborative SVD (Scikit-learn),
    and Neural Collaborative Filtering (TensorFlow / Keras).
 4. Evaluate all 5 approaches (Popularity, Content-Based, SVD, TF NCF, Hybrid) and
@@ -63,7 +63,9 @@ def main() -> None:
 
     elapsed = time.time() - t0
     print("\n" + "=" * 68)
-    print(f" Pipeline complete in {elapsed:.1f} seconds! Launch Folio via: python web_app.py --open-browser")
+    print(f" Base pipeline complete in {elapsed:.1f} seconds!")
+    print(" Next step before serving an expanded DB: run 'python src/enrich_modern_books.py'")
+    print(" Then launch Folio via: python web_app.py --open-browser")
     print("=" * 68)
 
 
